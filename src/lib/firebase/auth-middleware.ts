@@ -16,14 +16,22 @@ export const requireFirebaseAuth = createMiddleware({ type: "function" }).server
       throw new Error("Unauthorized: Token de sesión inválido.");
     }
 
-    const verifyRes = await fetch(
-      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(firebaseConfig.apiKey)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ idToken }),
-      },
-    );
+    let verifyRes: Response;
+    try {
+      verifyRes = await fetch(
+        `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(firebaseConfig.apiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ idToken }),
+          signal: AbortSignal.timeout(8000),
+        },
+      );
+    } catch {
+      throw new Error(
+        "Unauthorized: No se pudo verificar tu sesión con Google. Inténtalo de nuevo.",
+      );
+    }
 
     if (!verifyRes.ok) {
       throw new Error("Unauthorized: Tu sesión expiró. Vuelve a iniciar sesión.");

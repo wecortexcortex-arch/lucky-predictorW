@@ -14,9 +14,12 @@ import {
   Cpu,
   Download,
   ExternalLink,
+  Eye,
+  EyeOff,
   Flame,
   Globe,
   History,
+  KeyRound,
   LayoutDashboard,
   LoaderCircle,
   LogOut,
@@ -24,16 +27,28 @@ import {
   Search,
   ShieldCheck,
   Sparkles,
+  Tag,
   Target,
   Trash2,
   TrendingUp,
   UserRound,
   WifiOff,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { signInWithGoogle, signOutFirebase } from "@/lib/firebase/client";
 import { analyzePrediction, getLlmProvidersStatus, searchEvents } from "@/lib/racha/ai.functions";
+import {
+  addCustomCategory,
+  DEFAULT_CATEGORIES,
+  getStoredCustomCategories,
+  inferCategoryFromText,
+  isMarketCategory,
+  mergeAllCategories,
+  normalizeCategoryName,
+  removeCustomCategory,
+} from "@/lib/racha/categories";
 import {
   applyQueueToPredictions,
   compressAvatarToDataUrl,
@@ -49,20 +64,31 @@ import {
   upsertUserProfile,
   type PredictionRecord,
 } from "@/lib/racha/offline-store";
+import type { OpportunityItem, SearchSource } from "@/lib/racha/opportunities";
 import { LLM_PROVIDERS, PROVIDER_PREF_KEY, type LlmProviderId } from "@/lib/racha/providers";
 import { calculateStats } from "@/lib/racha/statistics";
+import {
+  clearStoredUserApiKeys,
+  getStoredUserApiKeys,
+  hasUserProviderKey,
+  PROVIDER_KEY_URLS,
+  saveStoredUserApiKeys,
+  type UserApiKeys,
+} from "@/lib/racha/user-keys";
 import { useRachaAuth } from "./auth-context";
 import { GoogleMark } from "./google-mark";
 import { OfflineIndicator, PWAInstallButton, useOnlineStatus } from "./pwa-controls";
 
 type View = "dashboard" | "history" | "stats" | "explore" | "profile";
 
-type Source = {
-  title: string;
-  url: string;
-  excerpts: string[];
-  publish_date?: string | null | undefined;
-};
+type Source = SearchSource;
+
+function toLocalDateTimeInput(iso?: string | null): string {
+  const base = iso ? new Date(iso) : new Date();
+  const safe = Number.isNaN(base.getTime()) ? new Date() : base;
+  const shifted = new Date(safe.getTime() - safe.getTimezoneOffset() * 60 * 1000);
+  return shifted.toISOString().slice(0, 16);
+}
 
 interface ProviderPref {
   provider: LlmProviderId;
@@ -73,7 +99,7 @@ const titles: Record<View, string> = {
   dashboard: "Tu suerte, en números.",
   history: "Tu historial.",
   stats: "El patrón detrás de la racha.",
-  explore: "El próximo enfrentamiento.",
+  explore: "Próximos eventos y mercados.",
   profile: "Tu perfil.",
 };
 
@@ -111,6 +137,7 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
   const [newOpen, setNewOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<PredictionRecord | null>(null);
   const [period, setPeriod] = useState("all");
+  const [categoryFilter, setCategoryFilter] = useState("all");
   const [filter, setFilter] = useState("all");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -120,6 +147,15 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
   const [historyError, setHistoryError] = useState("");
   const [pendingCount, setPendingCount] = useState(0);
   const [syncing, setSyncing] = useState(false);
+
+  const [customCategories, setCustomCategories] = useState<string[]>(() =>
+    getStoredCustomCategories(),
+  );
+  const [addingCatModal, setAddingCatModal] = useState(false);
+  const [newCatModalName, setNewCatModalName] = useState("");
+  const [addingCatExplore, setAddingCatExplore] = useState(false);
+  const [newCatExploreName, setNewCatExploreName] = useState("");
+  const [newCatProfileName, setNewCatProfileName] = useState("");
 
   const [avatar, setAvatar] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -143,7 +179,10 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
   });
 
   const [queryText, setQueryText] = useState("");
+  const [searchCategory, setSearchCategory] = useState("Todas");
+  const [opportunities, setOpportunities] = useState<OpportunityItem[]>([]);
   const [sources, setSources] = useState<Source[]>([]);
+  const [hasSearched, setHasSearched] = useState(false);
   const [analysis, setAnalysis] = useState("");
   const [analyzing, setAnalyzing] = useState(false);
   const [searching, setSearching] = useState(false);
@@ -152,6 +191,11 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
   const [providerPref, setProviderPref] = useState<ProviderPref>(() => readInitialProviderPref());
   const [providerStatuses, setProviderStatuses] = useState<Record<string, boolean>>({});
   const [parallelConfigured, setParallelConfigured] = useState<boolean | null>(null);
+
+  const [userKeys, setUserKeys] = useState<UserApiKeys>(() => getStoredUserApiKeys());
+  const [apiKeysDraft, setApiKeysDraft] = useState<UserApiKeys>(() => getStoredUserApiKeys());
+  const [revealedKeys, setRevealedKeys] = useState<Record<string, boolean>>({});
+  const [apiKeysNotice, setApiKeysNotice] = useState("");
 
   const search = useServerFn(searchEvents);
   const analyze = useServerFn(analyzePrediction);
@@ -238,6 +282,15 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
     };
   }, [isOnline, loadProvidersStatus]);
 
+  // Load user-specific custom categories & locally saved user API keys
+  useEffect(() => {
+    setCustomCategories(getStoredCustomCategories(user?.uid));
+    const storedKeys = getStoredUserApiKeys(user?.uid);
+    setUserKeys(storedKeys);
+    setApiKeysDraft(storedKeys);
+    setApiKeysNotice("");
+  }, [user?.uid]);
+
   // Subscribe to user's private predictions + hydrate local offline cache immediately
   useEffect(() => {
     if (!user) {
@@ -297,12 +350,28 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
     }
   }, [user, isOnline, syncPendingNow]);
 
+  const allCategories = useMemo(
+    () => mergeAllCategories(customCategories, predictions),
+    [customCategories, predictions],
+  );
+
+  const categoryCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const r of predictions) {
+      counts[r.category] = (counts[r.category] ?? 0) + 1;
+    }
+    return counts;
+  }, [predictions]);
+
   const rows = useMemo(() => {
-    if (period === "all") return predictions;
-    const cutoff = new Date();
-    cutoff.setDate(cutoff.getDate() - Number(period));
-    return predictions.filter((r) => new Date(r.played_at) >= cutoff);
-  }, [predictions, period]);
+    const cutoff = period === "all" ? null : new Date();
+    if (cutoff) cutoff.setDate(cutoff.getDate() - Number(period));
+    return predictions.filter((r) => {
+      if (categoryFilter !== "all" && r.category !== categoryFilter) return false;
+      if (cutoff && new Date(r.played_at) < cutoff) return false;
+      return true;
+    });
+  }, [predictions, period, categoryFilter]);
 
   const stats = useMemo(() => calculateStats(rows), [rows]);
   const shown = useMemo(
@@ -310,6 +379,22 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
     [rows, filter],
   );
   const name = displayName || user?.displayName || "Tu cuenta";
+
+  function registerCategory(rawName: string): string | null {
+    const clean = normalizeCategoryName(rawName);
+    if (!clean || clean.toLowerCase() === "todas") return null;
+    const updated = addCustomCategory(clean, user?.uid);
+    setCustomCategories(updated);
+    const matchedExisting = allCategories.find((c) => c.toLowerCase() === clean.toLowerCase());
+    return matchedExisting ?? clean;
+  }
+
+  function deleteCustomCategory(catName: string) {
+    const updated = removeCustomCategory(catName, user?.uid);
+    setCustomCategories(updated);
+    if (categoryFilter === catName) setCategoryFilter("all");
+    if (searchCategory === catName) setSearchCategory("Todas");
+  }
 
   function requireLogin(action: () => void) {
     if (!user) {
@@ -319,18 +404,37 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
     action();
   }
 
-  function openNew(source?: Source) {
+  function openNew(
+    prefill?:
+      | Source
+      | {
+          title: string;
+          url: string;
+          pick?: string;
+          playedAtIso?: string | null;
+        },
+    preferredCategory?: string,
+  ) {
     setMessage("");
-    const date = new Date();
-    date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
+    setAddingCatModal(false);
+    setNewCatModalName("");
+    const resolvedCategory =
+      preferredCategory ??
+      (prefill
+        ? inferCategoryFromText(`${prefill.title} ${queryText}`, allCategories[0] ?? "Fútbol")
+        : categoryFilter !== "all"
+          ? categoryFilter
+          : (allCategories[0] ?? "Fútbol"));
+    const playedAtIso = prefill && "playedAtIso" in prefill ? prefill.playedAtIso : undefined;
+    const prefillPick = prefill && "pick" in prefill ? (prefill.pick ?? "") : "";
     setDraft({
-      event_name: source?.title ?? "",
-      pick: "",
-      category: "Fútbol",
-      played_at: date.toISOString().slice(0, 16),
+      event_name: prefill?.title ?? "",
+      pick: prefillPick,
+      category: resolvedCategory,
+      played_at: toLocalDateTimeInput(playedAtIso),
       outcome: "pending",
       notes: "",
-      source_url: source?.url ?? "",
+      source_url: prefill?.url ?? "",
     });
     setNewOpen(true);
   }
@@ -425,22 +529,50 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
     setSearchError("");
     setAnalysis("");
     try {
-      const result = await search({ data: { query: queryText } });
-      setSources(result.sources);
+      const tz =
+        typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "UTC";
+      const result = await search({
+        data: {
+          query: queryText,
+          category: searchCategory,
+          provider: providerPref.provider,
+          model: providerPref.model,
+          timezoneOffsetMinutes: new Date().getTimezoneOffset(),
+          timeZone: tz || "UTC",
+          userKeys,
+        },
+      });
+      setOpportunities(result.opportunities ?? []);
+      setSources(result.sources ?? []);
+      setHasSearched(true);
       setSearchError(
         result.error ??
           (result.warnings.length
-            ? "La búsqueda devolvió advertencias; verifica las fechas en las fuentes."
+            ? (result.warnings[0] ??
+              "La búsqueda devolvió advertencias; verifica las fechas en las fuentes.")
             : ""),
       );
-    } catch {
-      setSearchError("No se pudo consultar Parallel. Conservamos tu búsqueda.");
+    } catch (err) {
+      const rawMessage = err instanceof Error ? err.message : "";
+      if (/unauthorized|inicia sesión|sesión expiró|token/i.test(rawMessage)) {
+        setSearchError(
+          rawMessage.replace(/^Unauthorized:\s*/i, "") ||
+            "Inicia sesión con Google para buscar con Parallel.",
+        );
+        setAuthOpen(true);
+      } else {
+        setSearchError(
+          rawMessage && rawMessage.length <= 180 && !/<!doctype|<html/i.test(rawMessage)
+            ? rawMessage
+            : "No se pudo consultar Parallel. Conservamos tu búsqueda.",
+        );
+      }
     } finally {
       setSearching(false);
     }
   }
 
-  async function doAnalyze(event: string, pick: string) {
+  async function doAnalyze(event: string, pick: string, category = "General") {
     if (!user) {
       setAuthOpen(true);
       return;
@@ -461,15 +593,26 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
         data: {
           event,
           pick,
+          category,
           sources,
           provider: providerPref.provider,
           model: providerPref.model,
           history: recentHistory,
+          userKeys,
         },
       });
       setAnalysis(result.text);
-    } catch {
-      setAnalysis("No se pudo obtener el análisis. Inténtalo más tarde.");
+    } catch (err) {
+      const rawMessage = err instanceof Error ? err.message : "";
+      if (/unauthorized|inicia sesión|sesión expiró|token/i.test(rawMessage)) {
+        setAnalysis(
+          rawMessage.replace(/^Unauthorized:\s*/i, "") ||
+            "Inicia sesión con Google para usar el análisis con IA.",
+        );
+        setAuthOpen(true);
+      } else {
+        setAnalysis("No se pudo obtener el análisis. Inténtalo más tarde.");
+      }
     } finally {
       setAnalyzing(false);
     }
@@ -497,7 +640,14 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
     );
     const a = document.createElement("a");
     a.href = url;
-    a.download = "racha-historial.csv";
+    const slug =
+      categoryFilter === "all"
+        ? "todo"
+        : categoryFilter
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-|-$/g, "");
+    a.download = `racha-historial-${slug || "todo"}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -555,7 +705,31 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
     }
   }
 
-  const currentProviderConfigured = providerStatuses[providerPref.provider];
+  function saveApiKeysSettings(e: React.FormEvent) {
+    e.preventDefault();
+    const saved = saveStoredUserApiKeys(apiKeysDraft, user?.uid);
+    setUserKeys(saved);
+    setApiKeysDraft(saved);
+    setApiKeysNotice("Claves guardadas en este navegador. Ya puedes usarlas en Explorar con IA.");
+  }
+
+  function clearApiKeysSettings() {
+    const empty = clearStoredUserApiKeys(user?.uid);
+    setUserKeys(empty);
+    setApiKeysDraft(empty);
+    setRevealedKeys({});
+    setApiKeysNotice("Se borraron tus claves locales de este dispositivo.");
+  }
+
+  function toggleRevealKey(field: string) {
+    setRevealedKeys((prev) => ({ ...prev, [field]: !prev[field] }));
+  }
+
+  const hasLocalProviderKey = hasUserProviderKey(userKeys, providerPref.provider);
+  const currentProviderConfigured = hasLocalProviderKey
+    ? true
+    : providerStatuses[providerPref.provider];
+  const effectiveParallelConfigured = userKeys.parallel?.trim() ? true : parallelConfigured;
 
   return (
     <div className="racha-layout">
@@ -654,25 +828,43 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
                 {view === "dashboard"
                   ? "Cada acierto, cada fallo. Una mirada honesta a tus decisiones."
                   : view === "history"
-                    ? "Todas tus decisiones, ordenadas por fecha."
+                    ? "Filtra todas tus decisiones por categoría o revisa el historial completo."
                     : view === "stats"
-                      ? "Resultados reales. Sin promesas de suerte."
+                      ? "Resultados reales por categoría o en todo tu historial."
                       : view === "explore"
-                        ? "Encuentra partidos con Parallel y contrasta con el modelo de IA que elijas."
-                        : "Un nombre y una imagen que te representen."}
+                        ? "Busca partidos que no hayan acabado, forex (USDT, EUR/USD), acciones, oro u otras categorías."
+                        : "Personaliza tu nombre, avatar y tus categorías."}
               </p>
             </div>
             {view !== "explore" && view !== "profile" && (
-              <select
-                aria-label="Periodo de estadísticas"
-                className="period-select"
-                value={period}
-                onChange={(e) => setPeriod(e.target.value)}
-              >
-                <option value="all">Todo el historial</option>
-                <option value="30">Últimos 30 días</option>
-                <option value="7">Últimos 7 días</option>
-              </select>
+              <div className="heading-controls">
+                <select
+                  aria-label="Categoría del historial"
+                  className="period-select category-select"
+                  value={categoryFilter}
+                  onChange={(e) => setCategoryFilter(e.target.value)}
+                >
+                  <option value="all">Todas las categorías ({predictions.length})</option>
+                  {allCategories.map((cat) => {
+                    const count = categoryCounts[cat] ?? 0;
+                    return (
+                      <option key={cat} value={cat}>
+                        {count > 0 ? `${cat} (${count})` : cat}
+                      </option>
+                    );
+                  })}
+                </select>
+                <select
+                  aria-label="Periodo de estadísticas"
+                  className="period-select"
+                  value={period}
+                  onChange={(e) => setPeriod(e.target.value)}
+                >
+                  <option value="all">Todo el historial</option>
+                  <option value="30">Últimos 30 días</option>
+                  <option value="7">Últimos 7 días</option>
+                </select>
+              </div>
             )}
           </div>
 
@@ -1009,21 +1201,35 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
                       ? "Cargando tu historial…"
                       : !user
                         ? "Tu primera decisión empieza aquí."
-                        : "Todavía no hay pronósticos en este periodo."}
+                        : categoryFilter !== "all"
+                          ? `No hay pronósticos en "${categoryFilter}" para este periodo.`
+                          : "Todavía no hay pronósticos en este periodo."}
                   </p>
                   <p className="quiet mt-2">
                     {!user
                       ? "Entra con Google para guardar tus pronósticos de forma privada."
-                      : "Registra un pronóstico (incluso sin conexión) y añade su resultado luego."}
+                      : "Registra deportes, forex, acciones o cualquier categoría (incluso sin conexión)."}
                   </p>
-                  <Button
-                    variant="link"
-                    size="sm"
-                    className="mt-3 min-h-[44px]"
-                    onClick={() => requireLogin(() => openNew())}
-                  >
-                    Registrar mi primer pronóstico <ArrowRight />
-                  </Button>
+                  <div className="mt-3 flex flex-wrap justify-center gap-2">
+                    {categoryFilter !== "all" && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="min-h-[44px]"
+                        onClick={() => setCategoryFilter("all")}
+                      >
+                        Ver todas las categorías
+                      </Button>
+                    )}
+                    <Button
+                      variant="link"
+                      size="sm"
+                      className="min-h-[44px]"
+                      onClick={() => requireLogin(() => openNew())}
+                    >
+                      Registrar mi primer pronóstico <ArrowRight />
+                    </Button>
+                  </div>
                 </div>
               )}
             </section>
@@ -1042,7 +1248,66 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
                 </div>
               )}
 
-              <section className="llm-toolbar mb-5" aria-label="Configuración de proveedor de IA">
+              <section
+                className="llm-toolbar mb-5"
+                aria-label="Configuración de búsqueda y proveedor de IA"
+              >
+                <div className="llm-toolbar-field">
+                  <label className="field">
+                    <span className="flex items-center justify-between gap-2 text-xs font-medium">
+                      <span className="flex items-center gap-1.5">
+                        <Tag size={13} className="text-primary" /> Categoría de búsqueda
+                      </span>
+                      <button
+                        type="button"
+                        className="text-[11px] text-primary hover:underline"
+                        onClick={() => setAddingCatExplore((prev) => !prev)}
+                      >
+                        {addingCatExplore ? "Cancelar" : "+ Nueva categoría"}
+                      </button>
+                    </span>
+                    <select
+                      aria-label="Categoría de búsqueda"
+                      value={searchCategory}
+                      onChange={(e) => setSearchCategory(e.target.value)}
+                    >
+                      <option value="Todas">
+                        Todas las categorías (Deportes, Forex, Acciones…)
+                      </option>
+                      {allCategories.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {addingCatExplore && (
+                    <div className="inline-category-add mt-2">
+                      <input
+                        className="search-input"
+                        placeholder="Ej. Índices, Boxeo, Bonos…"
+                        maxLength={60}
+                        value={newCatExploreName}
+                        onChange={(e) => setNewCatExploreName(e.target.value)}
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="min-h-[44px]"
+                        onClick={() => {
+                          const created = registerCategory(newCatExploreName);
+                          if (created) {
+                            setSearchCategory(created);
+                            setNewCatExploreName("");
+                            setAddingCatExplore(false);
+                          }
+                        }}
+                      >
+                        Agregar
+                      </Button>
+                    </div>
+                  )}
+                </div>
                 <div className="llm-toolbar-field">
                   <label className="field">
                     <span className="flex items-center gap-1.5 text-xs font-medium">
@@ -1053,16 +1318,22 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
                       value={providerPref.provider}
                       onChange={(e) => updateProvider(e.target.value as LlmProviderId)}
                     >
-                      {LLM_PROVIDERS.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.label}
-                          {providerStatuses[p.id] === true
-                            ? " (Listo)"
-                            : providerStatuses[p.id] === false
-                              ? " (Sin clave)"
-                              : ""}
-                        </option>
-                      ))}
+                      {LLM_PROVIDERS.map((p) => {
+                        const isLocal = hasUserProviderKey(userKeys, p.id);
+                        const isServer = providerStatuses[p.id] === true;
+                        return (
+                          <option key={p.id} value={p.id}>
+                            {p.label}
+                            {isLocal
+                              ? " (Tu clave)"
+                              : isServer
+                                ? " (Servidor)"
+                                : providerStatuses[p.id] === false
+                                  ? " (Sin clave)"
+                                  : ""}
+                          </option>
+                        );
+                      })}
                     </select>
                   </label>
                 </div>
@@ -1083,6 +1354,9 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
                   </label>
                 </div>
                 <div className="llm-status-wrap">
+                  <span className="llm-pill-status ready">
+                    Solo eventos activos o próximos (sin partidos finalizados)
+                  </span>
                   <span
                     className={`llm-pill-status ${
                       currentProviderConfigured === true
@@ -1092,34 +1366,62 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
                           : ""
                     }`}
                   >
-                    {currentProviderConfigured === true
-                      ? "Proveedor configurado en servidor"
-                      : currentProviderConfigured === false
-                        ? `Requiere ${activeProviderMeta.envVars.join(" + ")} en el servidor`
-                        : "Verificando disponibilidad"}
+                    {hasLocalProviderKey
+                      ? "Proveedor conectado con tu API key"
+                      : currentProviderConfigured === true
+                        ? "Proveedor configurado en servidor"
+                        : currentProviderConfigured === false
+                          ? `Sin clave · Configúrala en Mi perfil o servidor`
+                          : "Verificando disponibilidad"}
                   </span>
-                  {parallelConfigured === false && (
+                  {effectiveParallelConfigured === false && (
                     <span className="llm-pill-status missing">
                       Parallel: falta PARALLEL_API_KEY
                     </span>
                   )}
+                  <Link
+                    to="/perfil"
+                    className="llm-pill-status inline-flex items-center gap-1 hover:border-primary hover:text-foreground"
+                  >
+                    <KeyRound size={11} /> Configurar APIs en Mi perfil
+                  </Link>
                 </div>
               </section>
+
+              <div className="quick-chips mb-3">
+                {[
+                  { label: "USDT/USD", cat: "Forex" },
+                  { label: "Oro XAU/USD", cat: "Oro y materias primas" },
+                  { label: "NVIDIA (NVDA)", cat: "Acciones" },
+                  { label: "Bitcoin (BTC)", cat: "Cripto" },
+                  { label: "Real Madrid próximo partido", cat: "Fútbol" },
+                ].map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    className="quick-chip"
+                    onClick={() => {
+                      setQueryText(preset.label);
+                      setSearchCategory(preset.cat);
+                    }}
+                  >
+                    {preset.label} · {preset.cat}
+                  </button>
+                ))}
+              </div>
 
               <form onSubmit={doSearch} className="search-row">
                 <input
                   className="search-input"
-                  required
-                  minLength={3}
                   maxLength={200}
-                  aria-label="Buscar enfrentamientos"
-                  placeholder="Equipo, liga o enfrentamiento…"
+                  aria-label="Filtro opcional para eventos o mercados"
+                  placeholder="Opcional: equipo, par o activo específico (ej. Real Madrid, USDT/USD)…"
                   value={queryText}
                   onChange={(e) => setQueryText(e.target.value)}
                 />
                 <Button disabled={searching || !isOnline} type="submit" className="min-h-[44px]">
                   {searching ? <LoaderCircle className="animate-spin" /> : <Search />}
-                  {searching ? "Consultando Parallel…" : "Buscar en la web"}
+                  {searching ? "Buscando…" : "Buscar"}
                 </Button>
               </form>
 
@@ -1129,56 +1431,181 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
                 </p>
               )}
 
-              <div className="source-list">
-                {sources.map((s, i) => (
-                  <article key={s.url} className="source-item">
-                    <span className="eyebrow">
-                      FUENTE {i + 1} · {new URL(s.url).hostname}
-                    </span>
-                    <h3>{s.title}</h3>
-                    <p>{s.excerpts.join(" ").slice(0, 550)}</p>
-                    <div className="source-actions">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="min-h-[40px]"
-                        onClick={() => requireLogin(() => openNew(s))}
-                      >
-                        <Plus />
-                        Registrar
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="min-h-[40px]"
-                        disabled={analyzing || !isOnline}
-                        onClick={() => doAnalyze(s.title, "")}
-                      >
-                        <Sparkles />
-                        Analizar con {activeProviderMeta.label}
-                      </Button>
-                      <a
-                        href={s.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="quiet flex min-h-[40px] items-center gap-1"
-                      >
-                        Consultar fuente <ExternalLink size={12} />
-                      </a>
-                    </div>
-                  </article>
-                ))}
-              </div>
+              {opportunities.length > 0 && (
+                <section className="mb-6" aria-label="Oportunidades directas detectadas">
+                  <div className="section-head mb-3">
+                    <h2 className="section-title">
+                      <Target className="text-primary" />
+                      Oportunidades directas ({opportunities.length})
+                    </h2>
+                    <span className="quiet">Solo vigentes o próximos</span>
+                  </div>
+                  <div className="source-list">
+                    {opportunities.map((opp) => (
+                      <article key={opp.id} className="source-item opportunity-card">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="eyebrow">
+                            {opp.category.toUpperCase()} · {opp.competitionOrMarket}
+                          </span>
+                          <span
+                            className={`llm-pill-status ${opp.status === "live" || opp.status === "active_market" ? "ready" : ""}`}
+                          >
+                            {opp.statusLabel}
+                          </span>
+                        </div>
+                        <h3 className="mt-2">{opp.title}</h3>
+                        {opp.summary && <p>{opp.summary}</p>}
+                        {opp.suggestedOptions.length > 0 && (
+                          <div className="quick-chips mt-3">
+                            {opp.suggestedOptions.map((option) => (
+                              <button
+                                key={option}
+                                type="button"
+                                className="quick-chip"
+                                title={`Registrar ${opp.title} eligiendo ${option}`}
+                                onClick={() =>
+                                  requireLogin(() =>
+                                    openNew(
+                                      {
+                                        title: opp.title,
+                                        url: opp.sourceUrl,
+                                        pick: option,
+                                        playedAtIso: opp.playedAtIso,
+                                      },
+                                      opp.category,
+                                    ),
+                                  )
+                                }
+                              >
+                                + {option}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        <div className="source-actions">
+                          <Button
+                            variant="default"
+                            size="sm"
+                            className="min-h-[40px]"
+                            onClick={() =>
+                              requireLogin(() =>
+                                openNew(
+                                  {
+                                    title: opp.title,
+                                    url: opp.sourceUrl,
+                                    playedAtIso: opp.playedAtIso,
+                                  },
+                                  opp.category,
+                                ),
+                              )
+                            }
+                          >
+                            <Plus />
+                            Registrar ({opp.category})
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="min-h-[40px]"
+                            disabled={analyzing || !isOnline}
+                            onClick={() => doAnalyze(opp.title, "", opp.category)}
+                          >
+                            <Sparkles />
+                            Analizar con {activeProviderMeta.label}
+                          </Button>
+                          <a
+                            href={opp.sourceUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="quiet flex min-h-[40px] items-center gap-1"
+                          >
+                            Fuente <ExternalLink size={12} />
+                          </a>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                </section>
+              )}
 
-              {!sources.length && !searching && (
+              {hasSearched && opportunities.length === 0 && sources.length > 0 && !searching && (
+                <p className="subtitle mb-4 rounded-lg border border-border bg-card p-4 text-xs">
+                  Las páginas encontradas no listaron un enfrentamiento próximo con hora sin
+                  terminar. Escribe un equipo, liga o activo concreto arriba (ej. &ldquo;Champions
+                  hoy&rdquo;, &ldquo;Real Madrid&rdquo;, &ldquo;USDT&rdquo;) o revisa las fuentes
+                  limpias abajo.
+                </p>
+              )}
+
+              {sources.length > 0 && (
+                <details
+                  open={opportunities.length === 0}
+                  className="rounded-lg border border-border bg-card p-4"
+                >
+                  <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
+                    Fuentes web consultadas ({sources.length})
+                  </summary>
+                  <div className="source-list mt-4">
+                    {sources.map((s, i) => {
+                      const targetCat =
+                        searchCategory !== "Todas"
+                          ? searchCategory
+                          : inferCategoryFromText(
+                              `${s.title} ${queryText}`,
+                              allCategories[0] ?? "Fútbol",
+                            );
+                      return (
+                        <article key={s.url} className="source-item">
+                          <span className="eyebrow">
+                            FUENTE {i + 1} · {targetCat.toUpperCase()} · {new URL(s.url).hostname}
+                          </span>
+                          <h3>{s.title}</h3>
+                          <p>{s.excerpts.join(" · ").slice(0, 360)}</p>
+                          <div className="source-actions">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="min-h-[40px]"
+                              onClick={() => requireLogin(() => openNew(s, targetCat))}
+                            >
+                              <Plus />
+                              Registrar ({targetCat})
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="min-h-[40px]"
+                              disabled={analyzing || !isOnline}
+                              onClick={() => doAnalyze(s.title, "", targetCat)}
+                            >
+                              <Sparkles />
+                              Analizar con {activeProviderMeta.label}
+                            </Button>
+                            <a
+                              href={s.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="quiet flex min-h-[40px] items-center gap-1"
+                            >
+                              Consultar fuente <ExternalLink size={12} />
+                            </a>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </details>
+              )}
+
+              {!opportunities.length && !sources.length && !searching && (
                 <section className="border-y border-border py-12 text-center">
                   <Globe className="mx-auto mb-4 text-primary" size={30} />
                   <h2 className="section-title justify-center">
-                    ¿Qué enfrentamiento tienes en mente?
+                    ¿Qué evento o mercado quieres evaluar?
                   </h2>
                   <p className="subtitle mt-3">
-                    Fechas y contexto directo con Parallel, y análisis con el proveedor LLM que
-                    elijas.
+                    Elige una categoría y pulsa Buscar para extraer partidos próximos sin acabar,
+                    divisas (USDT), acciones, cripto u oro listos para registrar.
                   </p>
                 </section>
               )}
@@ -1204,49 +1631,323 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
 
           {view === "profile" &&
             (user ? (
-              <form className="form-grid profile-form" onSubmit={saveProfile}>
-                <div className="flex flex-wrap items-center gap-5">
-                  {avatar ? (
-                    <img className="profile-avatar" alt="Tu avatar" src={avatar} />
-                  ) : (
-                    <div className="profile-avatar grid place-items-center">
-                      <UserRound size={35} />
-                    </div>
-                  )}
+              <div className="form-grid profile-form">
+                <form className="form-grid" onSubmit={saveProfile}>
+                  <div className="flex flex-wrap items-center gap-5">
+                    {avatar ? (
+                      <img className="profile-avatar" alt="Tu avatar" src={avatar} />
+                    ) : (
+                      <div className="profile-avatar grid place-items-center">
+                        <UserRound size={35} />
+                      </div>
+                    )}
+                    <label className="field">
+                      Cambiar avatar (funciona sin conexión)
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        disabled={busy}
+                        onChange={(e) => uploadAvatar(e.target.files?.[0])}
+                      />
+                    </label>
+                  </div>
                   <label className="field">
-                    Cambiar avatar (funciona sin conexión)
+                    Nombre visible
                     <input
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp"
-                      disabled={busy}
-                      onChange={(e) => uploadAvatar(e.target.files?.[0])}
+                      value={displayName}
+                      maxLength={80}
+                      onChange={(e) => setDisplayName(e.target.value)}
+                      required
                     />
                   </label>
-                </div>
-                <label className="field">
-                  Nombre visible
-                  <input
-                    value={displayName}
-                    maxLength={80}
-                    onChange={(e) => setDisplayName(e.target.value)}
-                    required
-                  />
-                </label>
-                <label className="field">
-                  Correo de Google
-                  <input value={user.email ?? ""} disabled />
-                </label>
-                <div>
-                  <Button disabled={busy} type="submit" className="min-h-[44px]">
-                    {busy ? <LoaderCircle className="animate-spin" /> : <Check />}Guardar perfil
-                  </Button>
-                </div>
-              </form>
+                  <label className="field">
+                    Correo de Google
+                    <input value={user.email ?? ""} disabled />
+                  </label>
+                  <div>
+                    <Button disabled={busy} type="submit" className="min-h-[44px]">
+                      {busy ? <LoaderCircle className="animate-spin" /> : <Check />}Guardar perfil
+                    </Button>
+                  </div>
+                </form>
+
+                <section className="mt-4 border-t border-border pt-6">
+                  <h2 className="section-title mb-2">
+                    <Tag className="text-primary" /> Mis categorías
+                  </h2>
+                  <p className="subtitle mb-4">
+                    Registra nuevas categorías para deportes, divisas, acciones o cualquier otro
+                    mercado que quieras medir por aciertos y fallos.
+                  </p>
+                  <form
+                    className="inline-category-add mb-4"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const created = registerCategory(newCatProfileName);
+                      if (created) {
+                        setNewCatProfileName("");
+                        setMessage(`Categoría "${created}" registrada.`);
+                      }
+                    }}
+                  >
+                    <input
+                      className="search-input"
+                      placeholder="Nueva categoría (ej. Índices, Materias, eSports…)"
+                      maxLength={60}
+                      value={newCatProfileName}
+                      onChange={(e) => setNewCatProfileName(e.target.value)}
+                    />
+                    <Button type="submit" className="min-h-[44px]">
+                      <Plus size={15} /> Registrar
+                    </Button>
+                  </form>
+                  <div className="category-manager-chips">
+                    {allCategories.map((cat) => {
+                      const isCustom = !DEFAULT_CATEGORIES.some(
+                        (d) => d.toLowerCase() === cat.toLowerCase(),
+                      );
+                      return (
+                        <span key={cat} className="category-chip">
+                          <span>{cat}</span>
+                          {isCustom && (
+                            <button
+                              type="button"
+                              aria-label={`Eliminar categoría ${cat}`}
+                              onClick={() => deleteCustomCategory(cat)}
+                              className="text-muted-foreground hover:text-destructive"
+                            >
+                              <X size={13} />
+                            </button>
+                          )}
+                        </span>
+                      );
+                    })}
+                  </div>
+                </section>
+                <section
+                  className="mt-4 border-t border-border pt-6"
+                  aria-label="Ajustes de API Keys"
+                >
+                  <h2 className="section-title mb-2">
+                    <KeyRound className="text-primary" /> Ajustes de APIs y Proveedores
+                  </h2>
+                  <p className="subtitle mb-4">
+                    Conecta tus propias API keys para búsqueda web (Parallel) y proveedores de IA.
+                    Se guardan solo en este navegador (localStorage) de forma privada para tu cuenta
+                    y tienen prioridad sobre las claves del servidor.
+                  </p>
+
+                  <form className="form-grid" onSubmit={saveApiKeysSettings}>
+                    <div className="api-provider-card">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <strong className="text-sm font-semibold">
+                            Parallel Search (Búsqueda web en tiempo real)
+                          </strong>
+                          <div className="quiet">
+                            <a
+                              href={PROVIDER_KEY_URLS.parallel}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 hover:underline"
+                            >
+                              Obtener clave en platform.parallel.ai <ExternalLink size={11} />
+                            </a>
+                          </div>
+                        </div>
+                        <span
+                          className={`llm-pill-status ${
+                            apiKeysDraft.parallel?.trim() || parallelConfigured
+                              ? "ready"
+                              : "missing"
+                          }`}
+                        >
+                          {apiKeysDraft.parallel?.trim()
+                            ? "Tu clave"
+                            : parallelConfigured
+                              ? "Servidor"
+                              : "Sin clave"}
+                        </span>
+                      </div>
+                      <div className="api-key-input-wrap mt-3">
+                        <input
+                          type={revealedKeys["parallel"] ? "text" : "password"}
+                          autoComplete="off"
+                          spellCheck={false}
+                          placeholder="Pega tu PARALLEL_API_KEY…"
+                          aria-label="Parallel API Key"
+                          value={apiKeysDraft.parallel ?? ""}
+                          onChange={(e) =>
+                            setApiKeysDraft((prev) => ({ ...prev, parallel: e.target.value }))
+                          }
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          aria-label={revealedKeys["parallel"] ? "Ocultar clave" : "Mostrar clave"}
+                          className="min-h-[44px] min-w-[44px]"
+                          onClick={() => toggleRevealKey("parallel")}
+                        >
+                          {revealedKeys["parallel"] ? <EyeOff size={16} /> : <Eye size={16} />}
+                        </Button>
+                      </div>
+                    </div>
+
+                    <div className="api-settings-grid">
+                      {LLM_PROVIDERS.map((p) => {
+                        const isLocal = hasUserProviderKey(apiKeysDraft, p.id);
+                        const isServer = providerStatuses[p.id] === true;
+                        const isActive = providerPref.provider === p.id;
+                        return (
+                          <div key={p.id} className="api-provider-card">
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <strong className="text-xs font-semibold">{p.label}</strong>
+                                <div className="quiet truncate">
+                                  <a
+                                    href={PROVIDER_KEY_URLS[p.id]}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center gap-1 hover:underline"
+                                  >
+                                    {p.envVars[0]} <ExternalLink size={10} />
+                                  </a>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <span
+                                  className={`llm-pill-status ${
+                                    isLocal || isServer ? "ready" : "missing"
+                                  }`}
+                                >
+                                  {isLocal ? "Tu clave" : isServer ? "Servidor" : "Sin clave"}
+                                </span>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant={isActive ? "secondary" : "ghost"}
+                                  className="h-7 px-2 text-[11px]"
+                                  onClick={() => {
+                                    updateProvider(p.id);
+                                    setApiKeysNotice(
+                                      `${p.label} seleccionado como proveedor activo.`,
+                                    );
+                                  }}
+                                >
+                                  {isActive ? "Activo" : "Usar"}
+                                </Button>
+                              </div>
+                            </div>
+
+                            {p.id === "cloudflare" ? (
+                              <div className="mt-3 grid gap-2">
+                                <div className="api-key-input-wrap">
+                                  <input
+                                    type={revealedKeys["cf_token"] ? "text" : "password"}
+                                    autoComplete="off"
+                                    spellCheck={false}
+                                    placeholder="CLOUDFLARE_API_TOKEN"
+                                    aria-label="Cloudflare API Token"
+                                    value={apiKeysDraft.cloudflareToken ?? ""}
+                                    onChange={(e) =>
+                                      setApiKeysDraft((prev) => ({
+                                        ...prev,
+                                        cloudflareToken: e.target.value,
+                                      }))
+                                    }
+                                  />
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="icon"
+                                    aria-label="Mostrar u ocultar token de Cloudflare"
+                                    className="min-h-[44px] min-w-[44px]"
+                                    onClick={() => toggleRevealKey("cf_token")}
+                                  >
+                                    {revealedKeys["cf_token"] ? (
+                                      <EyeOff size={16} />
+                                    ) : (
+                                      <Eye size={16} />
+                                    )}
+                                  </Button>
+                                </div>
+                                <input
+                                  className="search-input"
+                                  type="text"
+                                  autoComplete="off"
+                                  spellCheck={false}
+                                  placeholder="CLOUDFLARE_ACCOUNT_ID"
+                                  aria-label="Cloudflare Account ID"
+                                  value={apiKeysDraft.cloudflareAccountId ?? ""}
+                                  onChange={(e) =>
+                                    setApiKeysDraft((prev) => ({
+                                      ...prev,
+                                      cloudflareAccountId: e.target.value,
+                                    }))
+                                  }
+                                />
+                              </div>
+                            ) : (
+                              <div className="api-key-input-wrap mt-3">
+                                <input
+                                  type={revealedKeys[p.id] ? "text" : "password"}
+                                  autoComplete="off"
+                                  spellCheck={false}
+                                  placeholder={`Pega tu clave de ${p.label}…`}
+                                  aria-label={`API Key de ${p.label}`}
+                                  value={apiKeysDraft[p.id] ?? ""}
+                                  onChange={(e) =>
+                                    setApiKeysDraft((prev) => ({
+                                      ...prev,
+                                      [p.id]: e.target.value,
+                                    }))
+                                  }
+                                />
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="icon"
+                                  aria-label={`Mostrar u ocultar clave de ${p.label}`}
+                                  className="min-h-[44px] min-w-[44px]"
+                                  onClick={() => toggleRevealKey(p.id)}
+                                >
+                                  {revealedKeys[p.id] ? <EyeOff size={16} /> : <Eye size={16} />}
+                                </Button>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {apiKeysNotice && (
+                      <p className="text-xs text-primary" role="status">
+                        {apiKeysNotice}
+                      </p>
+                    )}
+
+                    <div className="flex flex-wrap gap-3">
+                      <Button type="submit" className="min-h-[44px]">
+                        <Check size={16} /> Guardar ajustes de API
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="min-h-[44px]"
+                        onClick={clearApiKeysSettings}
+                      >
+                        <Trash2 size={15} /> Borrar claves locales
+                      </Button>
+                    </div>
+                  </form>
+                </section>
+              </div>
             ) : (
               <section className="border-y border-border py-10">
                 <p className="subtitle mb-4">
-                  Entra con tu cuenta de Google para acceder a tu historial privado y personalizar
-                  tu perfil.
+                  Entra con tu cuenta de Google para acceder a tu historial privado, personalizar tu
+                  perfil y guardar tus API keys en este dispositivo.
                 </p>
                 <Button onClick={() => setAuthOpen(true)} className="min-h-[44px]">
                   Continuar con Google <ArrowRight />
@@ -1280,44 +1981,107 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
           </DialogDescription>
           <form onSubmit={savePrediction} className="form-grid">
             <label className="field">
-              Enfrentamiento o decisión
+              {isMarketCategory(draft.category)
+                ? "Activo, par o escenario"
+                : "Enfrentamiento o decisión"}
               <input
                 required
                 maxLength={300}
-                placeholder="Real Madrid vs. Barcelona"
+                placeholder={
+                  isMarketCategory(draft.category)
+                    ? "Ej. USDT/USD, Oro XAU/USD, NVIDIA (NVDA)"
+                    : "Real Madrid vs. Barcelona"
+                }
                 value={draft.event_name}
                 onChange={(e) => setDraft({ ...draft, event_name: e.target.value })}
               />
             </label>
             <div className="form-two">
               <label className="field">
-                Tu elección
+                {isMarketCategory(draft.category)
+                  ? "Tu pronóstico (ej. Sube / Baja)"
+                  : "Tu elección"}
                 <input
                   required
                   maxLength={200}
-                  placeholder="Gana Real Madrid"
+                  placeholder={
+                    isMarketCategory(draft.category)
+                      ? "Ej. USDT baja, Oro sube"
+                      : "Gana Real Madrid"
+                  }
                   value={draft.pick}
                   onChange={(e) => setDraft({ ...draft, pick: e.target.value })}
                 />
+                {isMarketCategory(draft.category) && (
+                  <div className="quick-chips">
+                    {["Sube", "Baja", "Lateral"].map((dir) => (
+                      <button
+                        key={dir}
+                        type="button"
+                        className="quick-chip"
+                        onClick={() =>
+                          setDraft({
+                            ...draft,
+                            pick: draft.event_name.trim()
+                              ? `${draft.event_name.trim()} ${dir.toLowerCase()}`
+                              : dir,
+                          })
+                        }
+                      >
+                        {dir}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </label>
-              <label className="field">
-                Categoría
+              <div className="field">
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="modal-category-select">Categoría</label>
+                  <button
+                    type="button"
+                    className="text-[11px] text-primary hover:underline"
+                    onClick={() => setAddingCatModal((prev) => !prev)}
+                  >
+                    {addingCatModal ? "Cancelar" : "+ Nueva categoría"}
+                  </button>
+                </div>
                 <select
+                  id="modal-category-select"
                   value={draft.category}
                   onChange={(e) => setDraft({ ...draft, category: e.target.value })}
                 >
-                  {[
-                    "Fútbol",
-                    "Baloncesto",
-                    "Tenis",
-                    "Otro deporte",
-                    "Apuesta",
-                    "Decisión personal",
-                  ].map((c) => (
-                    <option key={c}>{c}</option>
+                  {allCategories.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
                   ))}
                 </select>
-              </label>
+                {addingCatModal && (
+                  <div className="inline-category-add mt-1">
+                    <input
+                      placeholder="Nombre de categoría…"
+                      maxLength={60}
+                      value={newCatModalName}
+                      onChange={(e) => setNewCatModalName(e.target.value)}
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="min-h-[44px]"
+                      onClick={() => {
+                        const created = registerCategory(newCatModalName);
+                        if (created) {
+                          setDraft({ ...draft, category: created });
+                          setNewCatModalName("");
+                          setAddingCatModal(false);
+                        }
+                      }}
+                    >
+                      Crear
+                    </Button>
+                  </div>
+                )}
+              </div>
             </div>
             <div className="form-two">
               <label className="field">
@@ -1382,8 +2146,8 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
             <Button
               type="button"
               variant="outline"
-              disabled={analyzing || draft.event_name.length < 3 || !isOnline}
-              onClick={() => doAnalyze(draft.event_name, draft.pick)}
+              disabled={analyzing || draft.event_name.length < 2 || !isOnline}
+              onClick={() => doAnalyze(draft.event_name, draft.pick, draft.category)}
               className="min-h-[44px]"
             >
               {!isOnline ? <CloudOff size={15} /> : <Sparkles size={15} />}

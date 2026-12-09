@@ -1,6 +1,13 @@
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 import { VitePWA } from "vite-plugin-pwa";
 
+const inferredPreset =
+  process.env["NITRO_PRESET"]?.trim() ||
+  (process.env["VERCEL"] ? "vercel" : undefined) ||
+  (process.env["NETLIFY"] ? "netlify" : undefined) ||
+  (process.env["RENDER"] ? "node" : undefined) ||
+  (process.env["CF_PAGES"] ? "cloudflare-module" : undefined);
+
 export default defineConfig({
   vite: {
     server: {
@@ -9,6 +16,7 @@ export default defineConfig({
       allowedHosts: true,
     },
   },
+  ...(inferredPreset ? { nitro: { preset: inferredPreset } } : {}),
   plugins: [
     VitePWA({
       registerType: "autoUpdate",

@@ -1,24 +1,57 @@
-# Lucky Predictor
+# Racha · Tu suerte en números
 
-QUiero una aplicacion basada en analisis matematico, estadistico, que me permita medir mi suerte, es decir cuanots aciertos tomo, y cuantos fallo, supon un vs entre dos equipos, una apuesta o algo asi que invlucre el resultado ganar o perder, quiero que me muestre cuantos aciertos, cuantos fallos, lleve fecha del jugado, cada cuantos errores tengo un acierto y asi, pon para que use IA para las recomendaciones y busqueda en la web para encontrar vs, que se conecte via api
+Aplicación web PWA (responsiva para escritorio, tablet y móvil, con modo offline y sincronización automática) para registrar pronósticos deportivos, forex, acciones, criptomonedas, oro y decisiones personalizadas, medir aciertos/fallos, buscar eventos activos o próximos con Parallel y analizarlos con 9 proveedores de IA del lado del servidor.
 
-This project was built with [Lovable](https://lovable.dev).
+## Servicios utilizados (ya integrados)
 
-## Build with Lovable
+- **Autenticación e historial privado:** Firebase Authentication (Google) y Cloud Firestore (`firebase-applet-config.json` + `firestore.rules`).
+- **Búsqueda web en tiempo real:** Parallel Search API (`/v1/search`) con extracción de eventos activos/próximos.
+- **Proveedores LLM en servidor:** Google Gemini, NVIDIA NIM, Groq, OpenRouter, OpenCode, Mistral, Z.ai, SambaNova y Cloudflare Workers AI.
 
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/38feb127-8757-420c-b7fe-3db5f5f9e661).
+## Variables de entorno del servidor
 
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
+Copia `.env.example` a `.env` (o agrégalas en el panel de tu hosting; nunca expongas claves en el navegador):
 
-## Development
+- `PARALLEL_API_KEY` (requerida para buscar eventos y mercados en vivo)
+- Proveedores de IA (configura al menos uno):
+  - `GEMINI_API_KEY`
+  - `NVIDIA_API_KEY`
+  - `GROQ_API_KEY`
+  - `OPENROUTER_API_KEY`
+  - `OPENCODE_API_KEY`
+  - `MISTRAL_API_KEY`
+  - `ZAI_API_KEY`
+  - `SAMBANOVA_API_KEY`
+  - `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID`
 
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+## Paso obligatorio tras desplegar (Google Sign-In)
+
+Cuando publiques la app en tu dominio final (por ejemplo `tu-app.vercel.app`, `.netlify.app`, `.onrender.com` o `.workers.dev`), entra a **Firebase Console → Authentication → Settings → Authorized domains** y agrega ese dominio para que el acceso con Google funcione sin bloqueos.
+
+## Despliegue en plataformas gratuitas
+
+El proyecto usa Nitro sobre TanStack Start + Vite, compatible con múltiples proveedores sin cambiar ningún servicio:
+
+### 1. Vercel (Plan Hobby gratuito)
+1. Sube este repositorio a GitHub e impórtalo en Vercel (`vercel.json` ya está incluido).
+2. Vercel detecta `VERCEL=1` y genera automáticamente `.vercel/output` con SSR, `/_serverFn/*` y archivos PWA.
+3. Agrega tus variables de entorno en **Project Settings → Environment Variables** y redespliega.
+
+### 2. Render / Railway / Koyeb / VPS Node (gratuito)
+- **Build Command:** `npm install && npm run build:node`
+- **Start Command:** `npm start`
+- Configura las variables de entorno en el panel del servicio (`PORT` es asignado automáticamente por la plataforma).
+
+### 3. Netlify (gratuito)
+- **Build Command:** `npm run build` (Nitro detecta Netlify automáticamente y genera funciones compatibles).
+
+### 4. Cloudflare Workers / Pages
+- **Build Command:** `npm run build` (usa el preset por defecto `cloudflare-module` en `.output/`).
+
+## Desarrollo local
 
 ```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
+npm install
+cp .env.example .env
 npm run dev
 ```
