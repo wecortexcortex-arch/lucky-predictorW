@@ -1,0 +1,137 @@
+{
+  "entities": {
+    "Prediction": {
+      "title": "Prediction",
+      "description": "A user's private prediction record with optional AI evidence and analysis.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the prediction owner."
+        },
+        "event_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "Event or decision title."
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Category label (e.g., Fútbol, Baloncesto, Tenis, Apuesta)."
+        },
+        "pick": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "The user's prediction pick."
+        },
+        "played_at": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64,
+          "description": "ISO timestamp when the event takes place."
+        },
+        "outcome": {
+          "type": "string",
+          "enum": ["pending", "win", "loss"],
+          "description": "Outcome state of the prediction."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Optional rationale notes."
+        },
+        "source_url": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Optional source URL."
+        },
+        "ai_analysis": {
+          "type": "string",
+          "maxLength": 5000,
+          "description": "Optional AI analysis summary."
+        },
+        "ai_sources": {
+          "type": "array",
+          "description": "Bounded list of up to 5 source references."
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "userId",
+        "event_name",
+        "category",
+        "pick",
+        "played_at",
+        "outcome",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile settings for Racha.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID."
+        },
+        "display_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Display name chosen by the user."
+        },
+        "avatar_url": {
+          "type": "string",
+          "maxLength": 250000,
+          "description": "Avatar URL or compressed data URL."
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Private email address (owner-only)."
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": ["userId", "display_name", "created_at", "updated_at"]
+    }
+  },
+  "firestore": {
+    "/predictions/{predictionId}": {
+      "schema": { "$ref": "#/entities/Prediction" },
+      "description": "Owner-scoped private prediction records."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-scoped private user profile documents."
+    }
+  }
+}

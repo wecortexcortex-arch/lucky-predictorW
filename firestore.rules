@@ -1,0 +1,187 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidSourceEntry(entry) {
+      return entry is map
+        && entry.keys().hasAll(['title', 'url'])
+        && entry.keys().hasOnly(['title', 'url'])
+        && entry.title is string
+        && entry.title.size() >= 1
+        && entry.title.size() <= 300
+        && entry.url is string
+        && entry.url.size() >= 1
+        && entry.url.size() <= 1000;
+    }
+
+    function isValidPrediction(data) {
+      return data.keys().hasAll([
+          'userId',
+          'event_name',
+          'category',
+          'pick',
+          'played_at',
+          'outcome',
+          'created_at',
+          'updated_at'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'event_name',
+          'category',
+          'pick',
+          'played_at',
+          'outcome',
+          'notes',
+          'source_url',
+          'ai_analysis',
+          'ai_sources',
+          'created_at',
+          'updated_at'
+        ])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.event_name is string
+        && data.event_name.size() >= 1
+        && data.event_name.size() <= 300
+        && data.category is string
+        && data.category.size() >= 1
+        && data.category.size() <= 60
+        && data.pick is string
+        && data.pick.size() >= 1
+        && data.pick.size() <= 200
+        && data.played_at is string
+        && data.played_at.size() >= 4
+        && data.played_at.size() <= 64
+        && data.outcome in ['pending', 'win', 'loss']
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 2000))
+        && (!('source_url' in data) || (data.source_url is string && data.source_url.size() <= 1000))
+        && (!('ai_analysis' in data) || (data.ai_analysis is string && data.ai_analysis.size() <= 5000))
+        && (!('ai_sources' in data) || (
+          data.ai_sources is list
+          && data.ai_sources.size() <= 5
+          && (data.ai_sources.size() == 0 || isValidSourceEntry(data.ai_sources[0]))
+        ))
+        && data.created_at is timestamp
+        && data.updated_at is timestamp;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['userId', 'display_name', 'created_at', 'updated_at'])
+        && data.keys().hasOnly([
+          'userId',
+          'display_name',
+          'avatar_url',
+          'email',
+          'created_at',
+          'updated_at'
+        ])
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.display_name is string
+        && data.display_name.size() >= 1
+        && data.display_name.size() <= 80
+        && (!('avatar_url' in data) || (data.avatar_url is string && data.avatar_url.size() <= 250000))
+        && (!('email' in data) || (data.email is string && data.email.size() <= 200))
+        && data.created_at is timestamp
+        && data.updated_at is timestamp;
+    }
+
+    match /predictions/{predictionId} {
+      allow get: if isSignedIn()
+        && isValidId(predictionId)
+        && existing().userId == request.auth.uid;
+
+      allow list: if isSignedIn()
+        && existing().userId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(predictionId)
+        && isValidPrediction(incoming())
+        && incoming().created_at == request.time
+        && incoming().updated_at == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(predictionId)
+        && isValidPrediction(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().created_at == existing().created_at
+        && incoming().updated_at == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['outcome', 'updated_at'])
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'event_name',
+            'category',
+            'pick',
+            'played_at',
+            'outcome',
+            'notes',
+            'source_url',
+            'ai_analysis',
+            'ai_sources',
+            'updated_at'
+          ])
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(predictionId)
+        && existing().userId == request.auth.uid;
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn()
+        && isValidId(userId)
+        && request.auth.uid == userId;
+
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().created_at == request.time
+        && incoming().updated_at == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().created_at == existing().created_at
+        && incoming().updated_at == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'display_name',
+          'avatar_url',
+          'email',
+          'updated_at'
+        ]);
+
+      allow delete: if false;
+    }
+  }
+}
