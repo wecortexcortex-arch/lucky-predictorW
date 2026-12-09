@@ -37,7 +37,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { signInWithGoogle, signOutFirebase } from "@/lib/firebase/client";
+import { signInWithGoogle, signInWithGoogleRedirect, signOutFirebase } from "@/lib/firebase/client";
 import { analyzePrediction, getLlmProvidersStatus, searchEvents } from "@/lib/racha/ai.functions";
 import {
   addCustomCategory,
@@ -2295,10 +2295,20 @@ function AuthDialog({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [popupBlocked, setPopupBlocked] = useState(false);
   const { user } = useRachaAuth();
 
+  const isStandalonePwa =
+    typeof window !== "undefined" &&
+    (window.matchMedia?.("(display-mode: standalone)")?.matches ||
+      (window.navigator as { standalone?: boolean }).standalone === true);
+
   useEffect(() => {
-    if (user) onOpenChange(false);
+    if (user) {
+      setPopupBlocked(false);
+      setError("");
+      onOpenChange(false);
+    }
   }, [user, onOpenChange]);
 
   async function handleGoogleLogin() {
@@ -2307,6 +2317,7 @@ function AuthDialog({
       return;
     }
     setError("");
+    setPopupBlocked(false);
     setBusy(true);
     try {
       await signInWithGoogle();
@@ -2315,16 +2326,46 @@ function AuthDialog({
       const code = (err as { code?: string })?.code ?? "";
       if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") {
         setError("Se cerró la ventana de Google antes de completar el acceso.");
-      } else if (code === "auth/popup-blocked") {
-        setError("El navegador bloqueó la ventana de Google. Permite popups e inténtalo otra vez.");
+      } else if (
+        code === "auth/popup-blocked" ||
+        code === "auth/operation-not-supported-in-this-environment"
+      ) {
+        setPopupBlocked(true);
+        setError(
+          "El navegador bloqueó la ventana emergente de Google. Usa el botón de acceso en esta misma pestaña.",
+        );
       } else if (code === "auth/network-request-failed") {
         setError("Sin conexión de red. Verifica tu internet e inténtalo nuevamente.");
       } else if (code === "auth/unauthorized-domain") {
-        setError("Este dominio no está autorizado en Firebase Authentication.");
+        setError(
+          `Este dominio (${typeof window !== "undefined" ? window.location.hostname : ""}) no está autorizado en Firebase Authentication.`,
+        );
       } else {
         setError("No se pudo iniciar sesión con Google. Inténtalo nuevamente.");
       }
     } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleGoogleRedirectLogin() {
+    if (!isOnline) {
+      setError("Necesitas conexión la primera vez para iniciar sesión con Google.");
+      return;
+    }
+    setError("");
+    setBusy(true);
+    try {
+      await signInWithGoogleRedirect();
+    } catch (err) {
+      const code = (err as { code?: string })?.code ?? "";
+      if (code === "auth/unauthorized-domain") {
+        setError(
+          `Este dominio (${typeof window !== "undefined" ? window.location.hostname : ""}) no está autorizado en Firebase Authentication.`,
+        );
+      } else {
+        setError("No se pudo abrir la redirección con Google. Inténtalo nuevamente.");
+      }
       setBusy(false);
     }
   }
@@ -2347,6 +2388,17 @@ function AuthDialog({
             <GoogleMark />
             {busy ? "Conectando con Google…" : "Continuar con Google"}
           </Button>
+          {(popupBlocked || isStandalonePwa) && (
+            <Button
+              type="button"
+              variant="secondary"
+              className="min-h-[44px]"
+              disabled={busy || !isOnline}
+              onClick={() => void handleGoogleRedirectLogin()}
+            >
+              Abrir Google en esta misma pestaña (sin popup)
+            </Button>
+          )}
           {!isOnline && (
             <p role="status" className="subtitle">
               Sin conexión en este momento. Conéctate a internet para iniciar sesión con Google.
