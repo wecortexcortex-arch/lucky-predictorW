@@ -5,6 +5,7 @@
 2. Every user profile document in `/users/{userId}` is strictly keyed by `userId == request.auth.uid`, contains PII (`email`), and forbids cross-user reads and collection listing (`allow list: if false`).
 3. Every document ID (`predictionId`, `userId`) must match `^[a-zA-Z0-9_\-]+$` and stay within `<= 128` characters.
 4. All creates and updates must pass strict schema validation (`hasAll`, `hasOnly`, type checks, string `.size()` limits, bounded `ai_sources` array `<= 5`) and server timestamp invariants (`created_at == request.time` on create, `created_at` immutable on update, `updated_at == request.time`).
+5. Optional financial & audit fields (`odds`, `stake`, `tipster`) must stay within strict bounds (`odds` 1.01–1000, `stake` 0.01–1000000, `tipster` <= 80 chars).
 
 ## Dirty Dozen Adversarial Payloads (All Expected: PERMISSION_DENIED)
 1. **Unauthenticated read**: `get /predictions/pred-1` with `auth = null`.

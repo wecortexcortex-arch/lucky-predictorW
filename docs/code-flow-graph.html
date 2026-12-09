@@ -279,11 +279,11 @@
   </div>
 
   <script id="graph-data" type="application/json">{
-  "generatedAt": "2026-12-09T22:39:17.523Z",
+  "generatedAt": "2026-12-09T23:42:00.000Z",
   "project": "Racha",
   "summary": {
-    "totalFiles": 89,
-    "totalImportEdges": 102,
+    "totalFiles": 95,
+    "totalImportEdges": 111,
     "artifactProducers": [
       "src/components/racha/workspace.tsx",
       "src/lib/error-page.ts",
@@ -373,8 +373,8 @@
       "id": "firebase-blueprint.json",
       "label": "firebase-blueprint.json",
       "layer": "firebase",
-      "lines": 138,
-      "role": "Esquema documental de entidades Prediction y UserProfile en Firestore.",
+      "lines": 150,
+      "role": "Esquema documental de entidades Prediction (incluyendo odds, stake y tipster) y UserProfile en Firestore.",
       "functions": [],
       "artifacts": {
         "generates": false,
@@ -388,8 +388,8 @@
       "id": "firestore.rules",
       "label": "firestore.rules",
       "layer": "firebase",
-      "lines": 188,
-      "role": "Reglas de seguridad desplegadas en Firebase Firestore (aislamiento por propietario, validación de esquema, timestamps y tamaño).",
+      "lines": 196,
+      "role": "Reglas de seguridad desplegadas en Firebase Firestore (aislamiento por propietario, validación de esquema, cuotas/unidades/tipster, timestamps y tamaño).",
       "functions": [
         {
           "name": "isValidId(id)",
@@ -405,7 +405,7 @@
         },
         {
           "name": "isValidPrediction(data)",
-          "desc": "Valida llaves obligatorias/permitidas, límites de longitud y tipos de /predictions."
+          "desc": "Valida llaves obligatorias/permitidas (incluyendo odds, stake y tipster), límites de longitud y rangos de /predictions."
         },
         {
           "name": "isValidUserProfile(data, userId)",
@@ -491,8 +491,8 @@
       "id": "src/components/racha/pwa-controls.tsx",
       "label": "pwa-controls.tsx",
       "layer": "components",
-      "lines": 194,
-      "role": "Controles PWA: detección de estado online/offline, prompt de instalación (Android/Desktop/iOS) y banner de sincronización.",
+      "lines": 191,
+      "role": "Controles PWA SSR-safe: detección de estado online/offline en efecto cliente (evita error #418), prompt de instalación y banner de sincronización.",
       "functions": [
         {
           "name": "usePWAInstall()",
@@ -500,7 +500,7 @@
         },
         {
           "name": "useOnlineStatus()",
-          "desc": "Suscribe a eventos window 'online'/'offline' devolviendo conectividad actual."
+          "desc": "Inicializa true para SSR consistente y sincroniza navigator.onLine y eventos 'online'/'offline' en useEffect."
         },
         {
           "name": "PWAInstallButton()",
@@ -531,20 +531,28 @@
       "id": "src/components/racha/workspace.tsx",
       "label": "workspace.tsx",
       "layer": "components",
-      "lines": 1928,
-      "role": "Componente principal de la interfaz de Racha: dashboard, historial, estadísticas, explorador IA, perfil y diálogos.",
+      "lines": 3210,
+      "role": "Interfaz principal de Racha (hidratación SSR-safe): dashboard ROI/Yield, auditoría de tipsters y estrategias, historial con cuotas/unidades, OCR Vision de tickets, explorador Parallel multi-LLM y pasarela Stripe.",
       "functions": [
         {
-          "name": "readInitialProviderPref()",
-          "desc": "Lee de localStorage el proveedor y modelo LLM preferido del usuario."
+          "name": "compressTicketImageToBase64(file)",
+          "desc": "Redimensiona capturas de ticket en canvas (<=1280px JPEG) para enviarlas al OCR Vision."
+        },
+        {
+          "name": "readStoredProviderPref()",
+          "desc": "Lee en cliente (post-hidratación) el proveedor y modelo LLM preferido en localStorage."
         },
         {
           "name": "Workspace({ view })",
-          "desc": "Orquesta estado offline/online, suscripción a Firestore, filtros por categoría/periodo, búsqueda Parallel, análisis LLM y modales."
+          "desc": "Orquesta estado offline/online, suscripción Firestore, ROI, auditoría de tipsters, OCR Vision, facturación Stripe y modales."
         },
         {
-          "name": "Workspace.updateProvider / updateModel",
-          "desc": "Actualiza proveedor o modelo LLM seleccionado y lo persiste en localStorage."
+          "name": "Workspace.handleScanTicket(file)",
+          "desc": "Envía captura a parseTicketImage y autorrellena evento, elección, cuota, unidades y tipster."
+        },
+        {
+          "name": "Workspace.handleCheckout / handleOpenPortal",
+          "desc": "Inicia sesiones de pago Stripe Checkout y Portal de Cliente desde Mi perfil."
         },
         {
           "name": "Workspace.syncPendingNow()",
@@ -556,11 +564,11 @@
         },
         {
           "name": "Workspace.openNew(source?, preferredCategory?)",
-          "desc": "Abre el modal de Nuevo pronóstico prellenando evento y categoría."
+          "desc": "Abre el modal de Nuevo pronóstico prellenando evento, categoría y tipster activo."
         },
         {
           "name": "Workspace.savePrediction(e)",
-          "desc": "Guarda el pronóstico en Firestore y caché local (o en cola offline si no hay red)."
+          "desc": "Valida cuota/unidades y guarda el pronóstico en Firestore y caché local (o cola offline)."
         },
         {
           "name": "Workspace.changeOutcome / confirmDeletePrediction",
@@ -572,7 +580,7 @@
         },
         {
           "name": "Workspace.exportRows()",
-          "desc": "Genera y descarga un archivo CSV (racha-historial-*.csv) con BOM UTF-8 usando Blob + URL.createObjectURL."
+          "desc": "Genera y descarga archivo CSV con BOM UTF-8 incluyendo Tipster, Cuota, Unidades y Beneficio_Neto."
         },
         {
           "name": "Workspace.saveProfile / uploadAvatar",
@@ -580,12 +588,12 @@
         },
         {
           "name": "Metric() / Evolution() / AuthDialog()",
-          "desc": "Subcomponentes de tarjetas KPI, gráfica SVG de precisión acumulada y modal de acceso con Google."
+          "desc": "Subcomponentes de KPIs, gráfica SVG de precisión acumulada y modal Google (popup + redirect same-origin)."
         }
       ],
       "artifacts": {
         "generates": true,
-        "summary": "SÍ: exportRows() genera y descarga archivos CSV ('racha-historial-<categoria>.csv'). También escribe preferencias LLM en localStorage y dispara compressAvatarToDataUrl (imagen WebP)."
+        "summary": "SÍ: exportRows() genera archivos CSV con ROI/cuotas ('racha-historial-<categoria>.csv'), compressTicketImageToBase64() procesa imágenes JPEG para OCR y compressAvatarToDataUrl() genera avatares WebP."
       },
       "externalImports": [
         "react",
@@ -598,10 +606,12 @@
         "src/components/ui/dialog.tsx",
         "src/lib/firebase/client.ts",
         "src/lib/racha/ai.functions.ts",
+        "src/lib/racha/billing.functions.ts",
         "src/lib/racha/categories.ts",
         "src/lib/racha/offline-store.ts",
         "src/lib/racha/providers.ts",
         "src/lib/racha/statistics.ts",
+        "src/lib/racha/user-keys.ts",
         "src/components/racha/auth-context.tsx",
         "src/components/racha/google-mark.tsx",
         "src/components/racha/pwa-controls.tsx"
@@ -1927,16 +1937,21 @@
         "firebase-applet-config.json"
       ],
       "importedBy": [
-        "src/lib/racha/ai.functions.ts"
+        "src/lib/racha/ai.functions.ts",
+        "src/lib/racha/billing.functions.ts"
       ]
     },
     {
       "id": "src/lib/firebase/client.ts",
       "label": "client.ts",
       "layer": "firebase",
-      "lines": 111,
-      "role": "Inicializa Firebase App, Firebase Auth (GoogleAuthProvider) y Firestore con caché persistente multi-pestaña (IndexedDB).",
+      "lines": 139,
+      "role": "Inicializa Firebase App (con authDomain same-origin en Vercel/producción vía /__/auth/*), Firebase Auth y Firestore con caché IndexedDB.",
       "functions": [
+        {
+          "name": "resolveFirebaseConfig()",
+          "desc": "Usa window.location.host como authDomain en despliegues custom/Vercel para evitar particionado third-party de cookies."
+        },
         {
           "name": "handleFirestoreError(error, operationType, path)",
           "desc": "Registra contexto estructurado de errores de permisos Firestore y lanza excepción."
@@ -1946,8 +1961,8 @@
           "desc": "Verifica conectividad inicial con Firestore al arrancar en navegador."
         },
         {
-          "name": "signInWithGoogle()",
-          "desc": "Abre popup OAuth de Google mediante Firebase Auth."
+          "name": "signInWithGoogle() / signInWithGoogleRedirect()",
+          "desc": "Inicia acceso Google por popup o redirección same-origin y consume resultado al volver."
         },
         {
           "name": "signOutFirebase()",
@@ -1977,24 +1992,24 @@
       "id": "src/lib/racha/ai.functions.ts",
       "label": "ai.functions.ts",
       "layer": "server",
-      "lines": 212,
-      "role": "Server Functions de TanStack Start protegidas con Firebase Auth para consultar Parallel Search y ejecutar análisis multi-LLM.",
+      "lines": 590,
+      "role": "Server Functions protegidas con Firebase Auth para búsqueda Parallel, análisis multi-LLM y extracción OCR Vision de capturas de tickets.",
       "functions": [
         {
-          "name": "isLikelyFinishedResult(source)",
-          "desc": "Filtra resultados de partidos que ya finalizaron si existen opciones activas/próximas."
-        },
-        {
           "name": "getLlmProvidersStatus()",
-          "desc": "Informa al cliente qué proveedores LLM y Parallel tienen claves configuradas en el servidor (sin exponer secretos)."
+          "desc": "Informa qué proveedores LLM y Parallel tienen claves configuradas en el servidor."
         },
         {
-          "name": "searchEvents({ query, category })",
-          "desc": "Consulta POST https://api.parallel.ai/v1/search con consultas por categoría o globales (con query opcional) priorizando eventos que no hayan acabado."
+          "name": "searchEvents({ query, category, userKeys })",
+          "desc": "Consulta Parallel Search y extrae oportunidades activas/próximas sin partidos finalizados."
         },
         {
           "name": "analyzePrediction({ event, pick, category, sources, provider, model, history })",
           "desc": "Construye prompt prudente adaptado a deporte o mercado financiero y delega al proveedor LLM elegido."
+        },
+        {
+          "name": "parseTicketImage({ imageBase64, mimeType, userKeys })",
+          "desc": "Extrae evento, categoría, elección, cuota, unidades y tipster desde una captura mediante IA Vision."
         }
       ],
       "artifacts": {
@@ -2008,10 +2023,95 @@
       "imports": [
         "src/lib/firebase/auth-middleware.ts",
         "src/lib/racha/categories.ts",
-        "src/lib/racha/llm.server.ts"
+        "src/lib/racha/llm.server.ts",
+        "src/lib/racha/opportunities.ts",
+        "src/lib/racha/user-keys.ts"
       ],
       "importedBy": [
         "src/components/racha/workspace.tsx"
+      ]
+    },
+    {
+      "id": "src/lib/racha/billing.functions.ts",
+      "label": "billing.functions.ts",
+      "layer": "server",
+      "lines": 174,
+      "role": "Catálogo de planes (Base, Racha Pro mensual/anual, BYOK Lifetime) y Server Functions autenticadas para checkout y portal de Stripe.",
+      "functions": [
+        {
+          "name": "getBillingConfigStatus()",
+          "desc": "Informa al cliente si Stripe y sus Price IDs están configurados."
+        },
+        {
+          "name": "getUserBillingStatus()",
+          "desc": "Consulta en Stripe el plan y suscripción vigente del usuario autenticado."
+        },
+        {
+          "name": "createStripeCheckout({ plan })",
+          "desc": "Crea sesión de Stripe Checkout (suscripción o pago único) asociada al firebaseUid."
+        },
+        {
+          "name": "verifyStripeCheckout({ sessionId })",
+          "desc": "Valida contra Stripe que el pago se completó y pertenece al usuario autenticado."
+        },
+        {
+          "name": "createStripePortal()",
+          "desc": "Genera sesión del Customer Portal de Stripe para gestionar o cancelar suscripciones."
+        }
+      ],
+      "artifacts": {
+        "generates": false,
+        "summary": "Ninguna función genera artefactos (redirige a Stripe Checkout / Customer Portal)."
+      },
+      "externalImports": [
+        "@tanstack/react-start",
+        "@tanstack/react-start/server",
+        "zod"
+      ],
+      "imports": [
+        "src/lib/firebase/auth-middleware.ts",
+        "src/lib/racha/billing.server.ts"
+      ],
+      "importedBy": [
+        "src/components/racha/workspace.tsx"
+      ]
+    },
+    {
+      "id": "src/lib/racha/billing.server.ts",
+      "label": "billing.server.ts",
+      "layer": "server",
+      "lines": 361,
+      "role": "Cliente REST server-only de Stripe (clientes por firebaseUid, suscripciones, Checkout Sessions, verificación y Billing Portal).",
+      "functions": [
+        {
+          "name": "getPublicBillingConfig()",
+          "desc": "Verifica presencia de STRIPE_SECRET_KEY y variables STRIPE_PRICE_*."
+        },
+        {
+          "name": "fetchStripeBillingStatus({ userId, email })",
+          "desc": "Consulta suscripciones activas o compras lifetime asociadas al usuario en Stripe."
+        },
+        {
+          "name": "createCheckoutSessionForUser()",
+          "desc": "Crea o reutiliza cliente Stripe con metadata[firebaseUid] y abre sesión Checkout."
+        },
+        {
+          "name": "verifyCheckoutSessionForUser()",
+          "desc": "Comprueba propiedad y estado paid/complete de una Checkout Session."
+        },
+        {
+          "name": "createPortalSessionForUser()",
+          "desc": "Crea sesión de Stripe Billing Portal."
+        }
+      ],
+      "artifacts": {
+        "generates": false,
+        "summary": "Ninguna función genera artefactos."
+      },
+      "externalImports": [],
+      "imports": [],
+      "importedBy": [
+        "src/lib/racha/billing.functions.ts"
       ]
     },
     {
@@ -2070,27 +2170,32 @@
       "importedBy": [
         "src/components/racha/workspace.tsx",
         "src/lib/racha/ai.functions.ts",
-        "src/lib/racha/categories.test.ts"
+        "src/lib/racha/categories.test.ts",
+        "src/lib/racha/opportunities.ts"
       ]
     },
     {
       "id": "src/lib/racha/llm.server.ts",
       "label": "llm.server.ts",
       "layer": "server",
-      "lines": 229,
-      "role": "Adaptador server-only para invocar los 9 proveedores LLM (@google/genai para Gemini, REST para Cloudflare Workers AI y chat/completions para los 7 compatibles con OpenAI).",
+      "lines": 451,
+      "role": "Adaptador server-only para invocar los 9 proveedores LLM (@google/genai texto + multimodal Vision OCR, Cloudflare Workers AI y 7 endpoints OpenAI-compatibles).",
       "functions": [
         {
           "name": "getProvidersAvailability()",
           "desc": "Comprueba variables de entorno presentes en process.env para cada proveedor."
         },
         {
-          "name": "callOpenAICompatible(endpoint, apiKey, model, prompt, headers)",
-          "desc": "Cliente HTTP unificado para NVIDIA NIM, Groq, OpenRouter, OpenCode, Mistral, Z.ai y SambaNova."
+          "name": "pickFirstConfiguredProvider(preferred, userKeys)",
+          "desc": "Selecciona el primer proveedor LLM disponible entre claves de usuario y servidor."
         },
         {
-          "name": "runProviderAnalysis({ provider, model, prompt })",
-          "desc": "Despacha el análisis hacia Gemini (@google/genai), Cloudflare Workers AI o endpoint OpenAI-compatible."
+          "name": "runStructuredJsonExtraction / runProviderAnalysis()",
+          "desc": "Ejecuta análisis o extracción JSON estructurada con claves de usuario o servidor."
+        },
+        {
+          "name": "runVisionTicketExtraction({ imageBase64, mimeType, prompt, userKeys })",
+          "desc": "Envía captura de ticket a Gemini multimodal o OpenRouter Vision para lectura OCR."
         }
       ],
       "artifacts": {
@@ -2101,7 +2206,8 @@
         "@google/genai"
       ],
       "imports": [
-        "src/lib/racha/providers.ts"
+        "src/lib/racha/providers.ts",
+        "src/lib/racha/user-keys.ts"
       ],
       "importedBy": [
         "src/lib/racha/ai.functions.ts"
@@ -2111,8 +2217,8 @@
       "id": "src/lib/racha/offline-store.ts",
       "label": "offline-store.ts",
       "layer": "domain",
-      "lines": 594,
-      "role": "Almacén offline-first: caché localStorage, cola de sincronización coalescida, compresión de avatar y CRUD en Firestore.",
+      "lines": 617,
+      "role": "Almacén offline-first: caché localStorage, cola de sincronización coalescida, compresión de avatar y CRUD en Firestore (incluyendo odds, stake y tipster).",
       "functions": [
         {
           "name": "getCachedPredictions / setCachedPredictions",
@@ -2132,7 +2238,7 @@
         },
         {
           "name": "sanitizePredictionPayload(userId, draft)",
-          "desc": "Valida y recorta campos según límites de firestore.rules."
+          "desc": "Valida y recorta campos (incluyendo odds, stake y tipster) según límites de firestore.rules."
         },
         {
           "name": "subscribeUserPredictions(userId, onData, onError)",
@@ -2170,6 +2276,58 @@
       ]
     },
     {
+      "id": "src/lib/racha/opportunities.test.ts",
+      "label": "opportunities.test.ts",
+      "layer": "tests",
+      "lines": 58,
+      "role": "Pruebas unitarias de limpieza de snippets, descarte de partidos pasados y extracción determinista de oportunidades.",
+      "functions": [],
+      "artifacts": {
+        "generates": false,
+        "summary": "Ninguna función genera artefactos."
+      },
+      "externalImports": [
+        "vitest"
+      ],
+      "imports": [
+        "src/lib/racha/opportunities.ts"
+      ],
+      "importedBy": []
+    },
+    {
+      "id": "src/lib/racha/opportunities.ts",
+      "label": "opportunities.ts",
+      "layer": "domain",
+      "lines": 225,
+      "role": "Limpieza de fuentes web y extracción determinista de oportunidades deportivas y financieras vigentes.",
+      "functions": [
+        {
+          "name": "cleanWebSnippet / cleanSourceTitle",
+          "desc": "Elimina ruido HTML/Markdown de extractos devueltos por Parallel."
+        },
+        {
+          "name": "isPastOrFinishedMatchText(text, now)",
+          "desc": "Detecta partidos finalizados o de fechas pasadas para excluirlos."
+        },
+        {
+          "name": "extractDeterministicOpportunities(sources, category, now, tzOffset)",
+          "desc": "Respaldo determinista cuando no hay extractor LLM disponible."
+        }
+      ],
+      "artifacts": {
+        "generates": false,
+        "summary": "Ninguna función genera artefactos."
+      },
+      "externalImports": [],
+      "imports": [
+        "src/lib/racha/categories.ts"
+      ],
+      "importedBy": [
+        "src/lib/racha/ai.functions.ts",
+        "src/lib/racha/opportunities.test.ts"
+      ]
+    },
+    {
       "id": "src/lib/racha/providers.ts",
       "label": "providers.ts",
       "layer": "domain",
@@ -2191,12 +2349,12 @@
       "id": "src/lib/racha/statistics.test.ts",
       "label": "statistics.test.ts",
       "layer": "tests",
-      "lines": 35,
-      "role": "Pruebas unitarias de cálculo de aciertos, fallos, rachas e intervalo de confianza.",
+      "lines": 66,
+      "role": "Pruebas unitarias de aciertos, rachas, ROI/beneficio neto, exclusión de pendientes y auditoría de tipsters.",
       "functions": [
         {
           "name": "rows(outcomes)",
-          "desc": "Helper generador de datos de prueba para calculateStats."
+          "desc": "Helper generador de datos de prueba para calculateStats y calculateTipsterAudit."
         }
       ],
       "artifacts": {
@@ -2215,12 +2373,20 @@
       "id": "src/lib/racha/statistics.ts",
       "label": "statistics.ts",
       "layer": "domain",
-      "lines": 65,
-      "role": "Motor puro de estadísticas en cliente: tasa de acierto, rachas, evolución acumulada e intervalo de confianza de Wilson.",
+      "lines": 211,
+      "role": "Motor puro de estadísticas en cliente: tasa de acierto, rachas, Wilson 95%, beneficio neto, ROI/Yield y auditoría de rentabilidad por tipster/estrategia.",
       "functions": [
         {
+          "name": "calculateFinancials(rows)",
+          "desc": "Calcula beneficio neto, ROI%, cuota media, unidades arriesgadas y riesgo pendiente sin contaminar picks resueltos."
+        },
+        {
           "name": "calculateStats(rows)",
-          "desc": "Ordena por fecha, filtra resueltos (win/loss), calcula tasa de acierto, racha actual/mejor, fallos por acierto, evolución punto a punto e intervalo de Wilson al 95%."
+          "desc": "Calcula tasa de acierto, rachas, evolución acumulada, Wilson 95% y métricas financieras."
+        },
+        {
+          "name": "calculateTipsterAudit(rows)",
+          "desc": "Agrupa por tipster/estrategia y diagnostica rentabilidad ('profitable', 'losing', 'small_sample', 'no_odds')."
         }
       ],
       "artifacts": {
@@ -2232,6 +2398,36 @@
       "importedBy": [
         "src/components/racha/workspace.tsx",
         "src/lib/racha/statistics.test.ts"
+      ]
+    },
+    {
+      "id": "src/lib/racha/user-keys.ts",
+      "label": "user-keys.ts",
+      "layer": "domain",
+      "lines": 96,
+      "role": "Gestión privada en localStorage de API keys BYOK del usuario por cuenta Firebase y esquema Zod compartido.",
+      "functions": [
+        {
+          "name": "getStoredUserApiKeys / saveStoredUserApiKeys / clearStoredUserApiKeys",
+          "desc": "Lee, guarda y limpia claves BYOK privadas en localStorage."
+        },
+        {
+          "name": "hasUserProviderKey(keys, provider)",
+          "desc": "Verifica si el usuario configuró su propia clave para un proveedor."
+        }
+      ],
+      "artifacts": {
+        "generates": false,
+        "summary": "Solo lectura/escritura en localStorage del navegador."
+      },
+      "externalImports": [
+        "zod"
+      ],
+      "imports": [],
+      "importedBy": [
+        "src/components/racha/workspace.tsx",
+        "src/lib/racha/ai.functions.ts",
+        "src/lib/racha/llm.server.ts"
       ]
     },
     {
@@ -2629,8 +2825,8 @@
       "id": "src/styles.css",
       "label": "styles.css",
       "layer": "styles",
-      "lines": 986,
-      "role": "Hoja global de estilos Tailwind v4, tokens de tema oscuro y reglas responsivas para escritorio, tableta y móvil.",
+      "lines": 1155,
+      "role": "Hoja global de estilos Tailwind v4, tema oscuro, KPIs ROI, auditoría de tipsters, OCR box, tarjetas Stripe y diseño responsivo.",
       "functions": [],
       "artifacts": {
         "generates": false,
@@ -2719,6 +2915,21 @@
       "importedBy": []
     },
     {
+      "id": "vercel.json",
+      "label": "vercel.json",
+      "layer": "config",
+      "lines": 49,
+      "role": "Configuración Vercel: proxy reverse same-origin /__/auth/* hacia Firebase Auth (evita bloqueo/particionado de cookies en redirección) y cabeceras COOP.",
+      "functions": [],
+      "artifacts": {
+        "generates": false,
+        "summary": "Archivo declarativo de despliegue; no genera artefactos."
+      },
+      "externalImports": [],
+      "imports": [],
+      "importedBy": []
+    },
+    {
       "id": "vite.config.ts",
       "label": "vite.config.ts",
       "layer": "config",
@@ -2788,6 +2999,10 @@
     },
     {
       "from": "src/components/racha/workspace.tsx",
+      "to": "src/lib/racha/billing.functions.ts"
+    },
+    {
+      "from": "src/components/racha/workspace.tsx",
       "to": "src/lib/racha/categories.ts"
     },
     {
@@ -2801,6 +3016,10 @@
     {
       "from": "src/components/racha/workspace.tsx",
       "to": "src/lib/racha/statistics.ts"
+    },
+    {
+      "from": "src/components/racha/workspace.tsx",
+      "to": "src/lib/racha/user-keys.ts"
     },
     {
       "from": "src/components/racha/workspace.tsx",
@@ -3067,6 +3286,22 @@
       "to": "src/lib/racha/llm.server.ts"
     },
     {
+      "from": "src/lib/racha/ai.functions.ts",
+      "to": "src/lib/racha/opportunities.ts"
+    },
+    {
+      "from": "src/lib/racha/ai.functions.ts",
+      "to": "src/lib/racha/user-keys.ts"
+    },
+    {
+      "from": "src/lib/racha/billing.functions.ts",
+      "to": "src/lib/firebase/auth-middleware.ts"
+    },
+    {
+      "from": "src/lib/racha/billing.functions.ts",
+      "to": "src/lib/racha/billing.server.ts"
+    },
+    {
       "from": "src/lib/racha/categories.test.ts",
       "to": "src/lib/racha/categories.ts"
     },
@@ -3075,8 +3310,20 @@
       "to": "src/lib/racha/providers.ts"
     },
     {
+      "from": "src/lib/racha/llm.server.ts",
+      "to": "src/lib/racha/user-keys.ts"
+    },
+    {
       "from": "src/lib/racha/offline-store.ts",
       "to": "src/lib/firebase/client.ts"
+    },
+    {
+      "from": "src/lib/racha/opportunities.test.ts",
+      "to": "src/lib/racha/opportunities.ts"
+    },
+    {
+      "from": "src/lib/racha/opportunities.ts",
+      "to": "src/lib/racha/categories.ts"
     },
     {
       "from": "src/lib/racha/statistics.test.ts",

@@ -45,7 +45,20 @@ export interface FirestoreErrorInfo {
   };
 }
 
-const app: FirebaseApp = getApps().length ? getApp() : initializeApp(firebaseConfig);
+function resolveFirebaseConfig() {
+  if (typeof window === "undefined") return firebaseConfig;
+  const host = window.location.hostname;
+  const isLocal = host === "localhost" || host === "127.0.0.1";
+  const isAiStudio = host.endsWith(".run.app");
+  const isFirebaseHost = host.endsWith(".firebaseapp.com") || host.endsWith(".web.app");
+  if (!isLocal && !isAiStudio && !isFirebaseHost && host) {
+    return { ...firebaseConfig, authDomain: window.location.host };
+  }
+  return firebaseConfig;
+}
+
+const resolvedConfig = resolveFirebaseConfig();
+const app: FirebaseApp = getApps().length ? getApp() : initializeApp(resolvedConfig);
 
 let firestoreInstance: Firestore;
 try {

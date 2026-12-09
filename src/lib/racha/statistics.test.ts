@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { calculateStats } from "./statistics";
+import { calculateStats, calculateTipsterAudit } from "./statistics";
 const rows = (outcomes: string[]) =>
   outcomes.map((outcome, i) => ({
     outcome,
@@ -30,5 +30,37 @@ describe("Estadísticas de resultados", () => {
   it("no inventa un intervalo si no hay aciertos", () => {
     expect(calculateStats(rows(["loss"])).averageGap).toBeNull();
     expect(calculateStats([]).confidence).toBeNull();
+  });
+  it("calcula ROI, beneficio neto y riesgo pendiente sin contaminar con pendientes", () => {
+    const s = calculateStats([
+      { outcome: "win", played_at: "2026-12-01", odds: 2.0, stake: 2, tipster: "Propio" },
+      { outcome: "loss", played_at: "2026-12-02", odds: 1.8, stake: 1, tipster: "Propio" },
+      { outcome: "pending", played_at: "2026-12-03", odds: 3.0, stake: 5, tipster: "Propio" },
+    ]);
+    expect(s.financials.totalStaked).toBe(3);
+    expect(s.financials.netProfit).toBe(1);
+    expect(s.financials.roiPercent).toBe(33.3);
+    expect(s.financials.pendingRisk).toBe(5);
+  });
+  it("audita tipsters por separado e identifica quién genera pérdidas", () => {
+    const audit = calculateTipsterAudit([
+      { outcome: "win", played_at: "2026-12-01", odds: 2.0, stake: 1, tipster: "Canal Alpha" },
+      { outcome: "win", played_at: "2026-12-02", odds: 2.2, stake: 1, tipster: "Canal Alpha" },
+      { outcome: "win", played_at: "2026-12-03", odds: 1.9, stake: 1, tipster: "Canal Alpha" },
+      { outcome: "win", played_at: "2026-12-04", odds: 2.1, stake: 1, tipster: "Canal Alpha" },
+      { outcome: "win", played_at: "2026-12-05", odds: 1.8, stake: 1, tipster: "Canal Alpha" },
+      { outcome: "loss", played_at: "2026-12-01", odds: 1.5, stake: 2, tipster: "Vendehumos VIP" },
+      { outcome: "loss", played_at: "2026-12-02", odds: 1.5, stake: 2, tipster: "Vendehumos VIP" },
+      { outcome: "loss", played_at: "2026-12-03", odds: 1.5, stake: 2, tipster: "Vendehumos VIP" },
+      { outcome: "loss", played_at: "2026-12-04", odds: 1.5, stake: 2, tipster: "Vendehumos VIP" },
+      { outcome: "win", played_at: "2026-12-05", odds: 1.5, stake: 2, tipster: "Vendehumos VIP" },
+    ]);
+    expect(audit).toHaveLength(2);
+    expect(audit[0]?.name).toBe("Canal Alpha");
+    expect(audit[0]?.verdict).toBe("profitable");
+    expect(audit[0]?.netProfit).toBe(5);
+    expect(audit[1]?.name).toBe("Vendehumos VIP");
+    expect(audit[1]?.verdict).toBe("losing");
+    expect(audit[1]?.netProfit).toBe(-7);
   });
 });

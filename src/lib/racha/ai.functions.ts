@@ -499,3 +499,92 @@ export const analyzePrediction = createServerFn({ method: "POST" })
       };
     }
   });
+
+const ticketVisionSchema = z.object({
+  event_name: z.string().max(300).nullable().optional(),
+  category: z.string().max(60).nullable().optional(),
+  pick: z.string().max(200).nullable().optional(),
+  odds: z.number().finite().min(1.01).max(1000).nullable().optional(),
+  stake: z.number().finite().min(0.01).max(1000000).nullable().optional(),
+  played_at: z.string().max(64).nullable().optional(),
+  tipster: z.string().max(80).nullable().optional(),
+  notes: z.string().max(500).nullable().optional(),
+});
+
+export const parseTicketImage = createServerFn({ method: "POST" })
+  .middleware([requireFirebaseAuth])
+  .inputValidator(
+    z.object({
+      imageBase64: z.string().min(32).max(2_400_000),
+      mimeType: z.enum(["image/jpeg", "image/png", "image/webp"]),
+      userKeys: userApiKeysSchema,
+    }),
+  )
+  .handler(async ({ data }) => {
+    try {
+      const { runVisionTicketExtraction } = await import("./llm.server");
+      const prompt = `Eres el lector OCR de tickets de Racha. Analiza esta captura de pantalla de una apuesta deportiva, orden de trading (forex/cripto/acciones) o mercado de predicción (Polymarket/Kalshi).
+Extrae únicamente los datos visibles en la imagen sin inventar cifras.
+
+Devuelve ÚNICAMENTE JSON válido con este esquema exacto:
+{
+  "event_name": "string corto (ej. Real Madrid vs Barcelona o BTC/USDT) o null",
+  "category": "Fútbol | Baloncesto | Tenis | Forex | Acciones | Cripto | Oro y materias primas | Otro deporte | null",
+  "pick": "string con la selección o dirección (ej. Gana Real Madrid, Más de 2.5 goles, Sube, Long) o null",
+  "odds": número decimal de cuota/multiplicador >= 1.01 (ej. 1.85) o null,
+  "stake": número positivo arriesgado/unidades (ej. 25 o 1.5) o null,
+  "played_at": "ISO 8601 string si aparece fecha y hora visible o null",
+  "tipster": "nombre de canal/tipster/estrategia si aparece en captura o null",
+  "notes": "breve detalle útil (casa/broker/tipo de jugada) de máximo 160 caracteres o null"
+}`;
+
+      const res = await runVisionTicketExtraction({
+        imageBase64: data.imageBase64,
+        mimeType: data.mimeType,
+        prompt,
+        userKeys: data.userKeys,
+      });
+
+      if (!res.text) {
+        return {
+          ok: false as const,
+          error: res.error ?? "No se pudo leer la captura. Intenta con una imagen más nítida.",
+        };
+      }
+
+      const parsedJson = parseJsonBlock(res.text);
+      const safe = ticketVisionSchema.safeParse(parsedJson);
+      if (!safe.success) {
+        return {
+          ok: false as const,
+          error: "No se detectó un ticket legible en esta imagen.",
+        };
+      }
+
+      const d = safe.data;
+      const inferredCat =
+        d.category?.trim() ||
+        inferCategoryFromText(`${d.event_name ?? ""} ${d.pick ?? ""}`, "Fútbol");
+
+      return {
+        ok: true as const,
+        provider: res.provider,
+        extracted: {
+          event_name: d.event_name?.trim() ?? "",
+          category: inferredCat,
+          pick: d.pick?.trim() ?? "",
+          odds: d.odds ?? null,
+          stake: d.stake ?? null,
+          played_at: d.played_at ?? null,
+          tipster: d.tipster?.trim() ?? "",
+          notes: d.notes?.trim() ?? "",
+        },
+      };
+    } catch (err) {
+      console.error("parseTicketImage error:", err);
+      return {
+        ok: false as const,
+        error: "Error al procesar la captura con IA. Inténtalo de nuevo.",
+      };
+    }
+  });

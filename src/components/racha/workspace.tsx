@@ -3,15 +3,19 @@ import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import {
   Activity,
+  AlertTriangle,
   ArrowDownRight,
   ArrowRight,
   ArrowUpRight,
   BarChart3,
+  Camera,
   Check,
   ChevronRight,
   CloudOff,
   Clock,
   Cpu,
+  CreditCard,
+  Crown,
   Download,
   ExternalLink,
   Eye,
@@ -32,13 +36,28 @@ import {
   Trash2,
   TrendingUp,
   UserRound,
+  Users,
   WifiOff,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { signInWithGoogle, signInWithGoogleRedirect, signOutFirebase } from "@/lib/firebase/client";
-import { analyzePrediction, getLlmProvidersStatus, searchEvents } from "@/lib/racha/ai.functions";
+import {
+  analyzePrediction,
+  getLlmProvidersStatus,
+  parseTicketImage,
+  searchEvents,
+} from "@/lib/racha/ai.functions";
+import {
+  createStripeCheckout,
+  createStripePortal,
+  getBillingConfigStatus,
+  getUserBillingStatus,
+  PLAN_CATALOG,
+  verifyStripeCheckout,
+} from "@/lib/racha/billing.functions";
+import type { BillingPlanId, BillingStatus } from "@/lib/racha/billing.server";
 import {
   addCustomCategory,
   DEFAULT_CATEGORIES,
@@ -66,7 +85,7 @@ import {
 } from "@/lib/racha/offline-store";
 import type { OpportunityItem, SearchSource } from "@/lib/racha/opportunities";
 import { LLM_PROVIDERS, PROVIDER_PREF_KEY, type LlmProviderId } from "@/lib/racha/providers";
-import { calculateStats } from "@/lib/racha/statistics";
+import { calculateStats, calculateTipsterAudit } from "@/lib/racha/statistics";
 import {
   clearStoredUserApiKeys,
   getStoredUserApiKeys,
@@ -111,21 +130,68 @@ const nav = [
   { to: "/perfil", label: "Mi perfil", icon: UserRound, view: "profile" },
 ] as const;
 
-function readInitialProviderPref(): ProviderPref {
+async function compressTicketImageToBase64(file: File): Promise<{
+  base64: string;
+  mimeType: "image/jpeg";
+}> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const objectUrl = URL.createObjectURL(file);
+    img.onload = () => {
+      try {
+        const maxDim = 1280;
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const width = Math.max(1, Math.round(img.width * scale));
+        const height = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          URL.revokeObjectURL(objectUrl);
+          reject(new Error("Canvas unavailable"));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        URL.revokeObjectURL(objectUrl);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+        const base64 = dataUrl.split(",")[1] ?? "";
+        if (!base64) {
+          reject(new Error("Empty image"));
+          return;
+        }
+        resolve({ base64, mimeType: "image/jpeg" });
+      } catch (err) {
+        URL.revokeObjectURL(objectUrl);
+        reject(err);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error("Invalid image"));
+    };
+    img.src = objectUrl;
+  });
+}
+
+function getDefaultProviderPref(): ProviderPref {
   const defaultMeta = LLM_PROVIDERS[0]!;
-  if (typeof window === "undefined") {
-    return { provider: defaultMeta.id, model: defaultMeta.defaultModel };
-  }
+  return { provider: defaultMeta.id, model: defaultMeta.defaultModel };
+}
+
+function readStoredProviderPref(): ProviderPref {
+  const fallback = getDefaultProviderPref();
+  if (typeof window === "undefined") return fallback;
   try {
     const raw = window.localStorage.getItem(PROVIDER_PREF_KEY);
-    if (!raw) return { provider: defaultMeta.id, model: defaultMeta.defaultModel };
+    if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<ProviderPref>;
-    const matched = LLM_PROVIDERS.find((p) => p.id === parsed.provider) ?? defaultMeta;
+    const matched = LLM_PROVIDERS.find((p) => p.id === parsed.provider) ?? LLM_PROVIDERS[0]!;
     const model =
       typeof parsed.model === "string" && parsed.model.trim() ? parsed.model : matched.defaultModel;
     return { provider: matched.id, model };
   } catch {
-    return { provider: defaultMeta.id, model: defaultMeta.defaultModel };
+    return fallback;
   }
 }
 
@@ -138,6 +204,7 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
   const [deleteTarget, setDeleteTarget] = useState<PredictionRecord | null>(null);
   const [period, setPeriod] = useState("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
+  const [tipsterFilter, setTipsterFilter] = useState("all");
   const [filter, setFilter] = useState("all");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -148,9 +215,7 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
   const [pendingCount, setPendingCount] = useState(0);
   const [syncing, setSyncing] = useState(false);
 
-  const [customCategories, setCustomCategories] = useState<string[]>(() =>
-    getStoredCustomCategories(),
-  );
+  const [customCategories, setCustomCategories] = useState<string[]>([]);
   const [addingCatModal, setAddingCatModal] = useState(false);
   const [newCatModalName, setNewCatModalName] = useState("");
   const [addingCatExplore, setAddingCatExplore] = useState(false);
@@ -166,6 +231,9 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
     category: string;
     played_at: string;
     outcome: "pending" | "win" | "loss";
+    odds: string;
+    stake: string;
+    tipster: string;
     notes: string;
     source_url: string;
   }>({
@@ -174,9 +242,15 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
     category: "Fútbol",
     played_at: "",
     outcome: "pending",
+    odds: "",
+    stake: "",
+    tipster: "",
     notes: "",
     source_url: "",
   });
+
+  const [scanningTicket, setScanningTicket] = useState(false);
+  const [ticketOcrNotice, setTicketOcrNotice] = useState("");
 
   const [queryText, setQueryText] = useState("");
   const [searchCategory, setSearchCategory] = useState("Todas");
@@ -188,18 +262,36 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState("");
 
-  const [providerPref, setProviderPref] = useState<ProviderPref>(() => readInitialProviderPref());
+  const [providerPref, setProviderPref] = useState<ProviderPref>(() => getDefaultProviderPref());
   const [providerStatuses, setProviderStatuses] = useState<Record<string, boolean>>({});
   const [parallelConfigured, setParallelConfigured] = useState<boolean | null>(null);
 
-  const [userKeys, setUserKeys] = useState<UserApiKeys>(() => getStoredUserApiKeys());
-  const [apiKeysDraft, setApiKeysDraft] = useState<UserApiKeys>(() => getStoredUserApiKeys());
+  const [userKeys, setUserKeys] = useState<UserApiKeys>({});
+  const [apiKeysDraft, setApiKeysDraft] = useState<UserApiKeys>({});
   const [revealedKeys, setRevealedKeys] = useState<Record<string, boolean>>({});
   const [apiKeysNotice, setApiKeysNotice] = useState("");
 
+  const [billingStatus, setBillingStatus] = useState<BillingStatus>({
+    billingConfigured: false,
+    availablePlans: { pro_monthly: false, pro_yearly: false, lifetime_byok: false },
+    activePlan: "free",
+    status: "free",
+    currentPeriodEnd: null,
+    cancelAtPeriodEnd: false,
+    hasCustomer: false,
+  });
+  const [billingBusy, setBillingBusy] = useState<string | null>(null);
+  const [billingNotice, setBillingNotice] = useState("");
+
   const search = useServerFn(searchEvents);
   const analyze = useServerFn(analyzePrediction);
+  const scanTicket = useServerFn(parseTicketImage);
   const loadProvidersStatus = useServerFn(getLlmProvidersStatus);
+  const loadBillingConfig = useServerFn(getBillingConfigStatus);
+  const loadUserBilling = useServerFn(getUserBillingStatus);
+  const startCheckout = useServerFn(createStripeCheckout);
+  const verifyCheckout = useServerFn(verifyStripeCheckout);
+  const openBillingPortal = useServerFn(createStripePortal);
 
   const activeProviderMeta =
     LLM_PROVIDERS.find((p) => p.id === providerPref.provider) ?? LLM_PROVIDERS[0]!;
@@ -260,7 +352,12 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
     }
   }, [user, isOnline, syncing]);
 
-  // Fetch provider configuration availability from server when online
+  // Sync saved LLM preference on client after hydration
+  useEffect(() => {
+    setProviderPref(readStoredProviderPref());
+  }, []);
+
+  // Fetch provider & billing configuration availability from server when online
   useEffect(() => {
     if (!isOnline) return;
     let active = true;
@@ -277,10 +374,22 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
       .catch(() => {
         // Ignore when offline or unavailable
       });
+    loadBillingConfig()
+      .then((cfg) => {
+        if (!active) return;
+        setBillingStatus((prev) => ({
+          ...prev,
+          billingConfigured: cfg.billingConfigured,
+          availablePlans: cfg.availablePlans,
+        }));
+      })
+      .catch(() => {
+        // Ignore when offline
+      });
     return () => {
       active = false;
     };
-  }, [isOnline, loadProvidersStatus]);
+  }, [isOnline, loadProvidersStatus, loadBillingConfig]);
 
   // Load user-specific custom categories & locally saved user API keys
   useEffect(() => {
@@ -290,6 +399,64 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
     setApiKeysDraft(storedKeys);
     setApiKeysNotice("");
   }, [user?.uid]);
+
+  // Fetch authenticated Stripe billing status & verify Stripe checkout return
+  useEffect(() => {
+    if (!user || !isOnline) {
+      if (!user) {
+        setBillingStatus((prev) => ({
+          ...prev,
+          activePlan: "free",
+          status: "free",
+          currentPeriodEnd: null,
+          cancelAtPeriodEnd: false,
+          hasCustomer: false,
+        }));
+      }
+      return;
+    }
+
+    let active = true;
+    const params =
+      typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+    const checkoutParam = params?.get("checkout");
+    const sessionId = params?.get("session_id");
+
+    const syncBilling = async () => {
+      if (checkoutParam === "success" && sessionId) {
+        try {
+          const verified = await verifyCheckout({ data: { sessionId } });
+          if (active && verified.verified) {
+            setBillingNotice("Pago confirmado en Stripe. Tu plan ya está activo en tu cuenta.");
+          } else if (active && verified.error) {
+            setBillingNotice(verified.error);
+          }
+        } catch {
+          if (active) setBillingNotice("No se pudo verificar el estado de la sesión de pago.");
+        }
+        if (typeof window !== "undefined") {
+          window.history.replaceState({}, "", window.location.pathname);
+        }
+      } else if (checkoutParam === "canceled") {
+        if (active) setBillingNotice("Proceso de pago cancelado. Sigues en el plan actual.");
+        if (typeof window !== "undefined") {
+          window.history.replaceState({}, "", window.location.pathname);
+        }
+      }
+
+      try {
+        const st = await loadUserBilling();
+        if (active) setBillingStatus(st);
+      } catch {
+        // ignore transient billing fetch issues
+      }
+    };
+
+    void syncBilling();
+    return () => {
+      active = false;
+    };
+  }, [user, isOnline, loadUserBilling, verifyCheckout]);
 
   // Subscribe to user's private predictions + hydrate local offline cache immediately
   useEffect(() => {
@@ -363,7 +530,19 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
     return counts;
   }, [predictions]);
 
-  const rows = useMemo(() => {
+  const allTipsters = useMemo(() => {
+    const set = new Set<string>();
+    for (const r of predictions) {
+      set.add(r.tipster?.trim() || "Propio");
+    }
+    return [...set].sort((a, b) => {
+      if (a === "Propio") return -1;
+      if (b === "Propio") return 1;
+      return a.localeCompare(b, "es");
+    });
+  }, [predictions]);
+
+  const baseRows = useMemo(() => {
     const cutoff = period === "all" ? null : new Date();
     if (cutoff) cutoff.setDate(cutoff.getDate() - Number(period));
     return predictions.filter((r) => {
@@ -372,6 +551,17 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
       return true;
     });
   }, [predictions, period, categoryFilter]);
+
+  const tipsterAudit = useMemo(() => calculateTipsterAudit(baseRows), [baseRows]);
+  const losingTipsters = useMemo(
+    () => tipsterAudit.filter((t) => t.verdict === "losing"),
+    [tipsterAudit],
+  );
+
+  const rows = useMemo(() => {
+    if (tipsterFilter === "all") return baseRows;
+    return baseRows.filter((r) => (r.tipster?.trim() || "Propio") === tipsterFilter);
+  }, [baseRows, tipsterFilter]);
 
   const stats = useMemo(() => calculateStats(rows), [rows]);
   const shown = useMemo(
@@ -416,6 +606,7 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
     preferredCategory?: string,
   ) {
     setMessage("");
+    setTicketOcrNotice("");
     setAddingCatModal(false);
     setNewCatModalName("");
     const resolvedCategory =
@@ -433,17 +624,103 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
       category: resolvedCategory,
       played_at: toLocalDateTimeInput(playedAtIso),
       outcome: "pending",
+      odds: "",
+      stake: "",
+      tipster: tipsterFilter !== "all" && tipsterFilter !== "Propio" ? tipsterFilter : "",
       notes: "",
       source_url: prefill?.url ?? "",
     });
     setNewOpen(true);
   }
 
+  async function handleScanTicket(file: File | undefined) {
+    if (!file) return;
+    if (!user) {
+      setAuthOpen(true);
+      return;
+    }
+    if (!isOnline) {
+      setMessage("El escaneo de capturas con IA requiere conexión a internet.");
+      return;
+    }
+    const validTypes = new Set(["image/png", "image/jpeg", "image/webp"]);
+    if (!validTypes.has(file.type)) {
+      setMessage("Sube una captura en formato PNG, JPG o WebP.");
+      return;
+    }
+    setScanningTicket(true);
+    setMessage("");
+    setTicketOcrNotice("");
+    try {
+      const { base64, mimeType } = await compressTicketImageToBase64(file);
+      const res = await scanTicket({
+        data: {
+          imageBase64: base64,
+          mimeType,
+          userKeys,
+        },
+      });
+      if (!res.ok) {
+        setMessage(res.error);
+        return;
+      }
+      const ext = res.extracted;
+      const matchedCat =
+        allCategories.find((c) => c.toLowerCase() === ext.category.toLowerCase()) ??
+        ext.category ??
+        draft.category;
+      setDraft((prev) => ({
+        ...prev,
+        event_name: ext.event_name || prev.event_name,
+        category: matchedCat || prev.category,
+        pick: ext.pick || prev.pick,
+        odds: ext.odds !== null ? String(ext.odds) : prev.odds,
+        stake: ext.stake !== null ? String(ext.stake) : prev.stake,
+        played_at: ext.played_at ? toLocalDateTimeInput(ext.played_at) : prev.played_at,
+        tipster: ext.tipster || prev.tipster,
+        notes: ext.notes || prev.notes,
+      }));
+      setTicketOcrNotice(
+        `Captura leída con ${res.provider ?? "IA Vision"}. Revisa los campos y guarda tu pronóstico.`,
+      );
+    } catch (err) {
+      const rawMsg = err instanceof Error ? err.message : "";
+      if (/unauthorized|inicia sesión|token/i.test(rawMsg)) {
+        setAuthOpen(true);
+      } else {
+        setMessage("No se pudo procesar la imagen del ticket.");
+      }
+    } finally {
+      setScanningTicket(false);
+    }
+  }
+
   async function savePrediction(e: React.FormEvent) {
     e.preventDefault();
     if (!user) return;
-    setBusy(true);
     setMessage("");
+
+    const rawOdds = draft.odds.trim().replace(",", ".");
+    const rawStake = draft.stake.trim().replace(",", ".");
+    const parsedOdds = rawOdds ? Number(rawOdds) : undefined;
+    const parsedStake = rawStake ? Number(rawStake) : undefined;
+
+    if (
+      parsedOdds !== undefined &&
+      (!Number.isFinite(parsedOdds) || parsedOdds < 1.01 || parsedOdds > 1000)
+    ) {
+      setMessage("La cuota debe ser un número entre 1.01 y 1000.");
+      return;
+    }
+    if (
+      parsedStake !== undefined &&
+      (!Number.isFinite(parsedStake) || parsedStake < 0.01 || parsedStake > 1000000)
+    ) {
+      setMessage("Las unidades o importe deben estar entre 0.01 y 1,000,000.");
+      return;
+    }
+
+    setBusy(true);
     try {
       const cleanSources = sources
         .filter((s) => s.title.trim() && s.url.trim())
@@ -456,6 +733,9 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
         pick: draft.pick,
         played_at: new Date(draft.played_at).toISOString(),
         outcome: draft.outcome,
+        ...(parsedOdds !== undefined ? { odds: parsedOdds } : {}),
+        ...(parsedStake !== undefined ? { stake: parsedStake } : {}),
+        ...(draft.tipster.trim() ? { tipster: draft.tipster.trim().slice(0, 80) } : {}),
         ...(draft.notes.trim() ? { notes: draft.notes.trim() } : {}),
         ...(draft.source_url.trim() ? { source_url: draft.source_url.trim() } : {}),
         ...(analysis.trim() ? { ai_analysis: analysis.trim() } : {}),
@@ -621,19 +901,28 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
   function exportRows() {
     const esc = (s: string) => `"${s.replaceAll('"', '""')}"`;
     const csv = [
-      "Fecha,Evento,Categoría,Elección,Resultado,Notas",
-      ...rows.map((r) =>
-        [
+      "Fecha,Evento,Categoría,Tipster,Elección,Cuota,Unidades,Resultado,Beneficio_Neto,Notas",
+      ...rows.map((r) => {
+        const unit = r.stake ?? 1;
+        const profit =
+          typeof r.odds === "number" && (r.outcome === "win" || r.outcome === "loss")
+            ? (r.outcome === "win" ? unit * (r.odds - 1) : -unit).toFixed(2)
+            : "";
+        return [
           r.played_at,
           r.event_name,
           r.category,
+          r.tipster?.trim() || "Propio",
           r.pick,
+          typeof r.odds === "number" ? String(r.odds) : "",
+          typeof r.stake === "number" ? String(r.stake) : "",
           r.outcome === "win" ? "Acierto" : r.outcome === "loss" ? "Fallo" : "Pendiente",
+          profit,
           r.notes ?? "",
         ]
           .map(esc)
-          .join(","),
-      ),
+          .join(",");
+      }),
     ].join("\n");
     const url = URL.createObjectURL(
       new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8;" }),
@@ -650,6 +939,56 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
     a.download = `racha-historial-${slug || "todo"}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+  }
+
+  async function handleCheckout(plan: Exclude<BillingPlanId, "free">) {
+    if (!user) {
+      setAuthOpen(true);
+      return;
+    }
+    if (!isOnline) {
+      setBillingNotice("Conéctate a internet para abrir el pago seguro con Stripe.");
+      return;
+    }
+    setBillingBusy(plan);
+    setBillingNotice("");
+    try {
+      const res = await startCheckout({ data: { plan } });
+      if (res.url) {
+        window.location.href = res.url;
+        return;
+      }
+      setBillingNotice(res.error ?? "No se pudo iniciar el pago con Stripe.");
+    } catch {
+      setBillingNotice("No se pudo conectar con Stripe ahora mismo.");
+    } finally {
+      setBillingBusy(null);
+    }
+  }
+
+  async function handleOpenPortal() {
+    if (!user) {
+      setAuthOpen(true);
+      return;
+    }
+    if (!isOnline) {
+      setBillingNotice("Necesitas internet para abrir el portal de facturación.");
+      return;
+    }
+    setBillingBusy("portal");
+    setBillingNotice("");
+    try {
+      const res = await openBillingPortal();
+      if (res.url) {
+        window.location.href = res.url;
+        return;
+      }
+      setBillingNotice(res.error ?? "No se pudo abrir el portal de suscripción.");
+    } catch {
+      setBillingNotice("No se pudo abrir el portal de facturación.");
+    } finally {
+      setBillingBusy(null);
+    }
   }
 
   async function saveProfile(e: React.FormEvent) {
@@ -756,10 +1095,16 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
             <br />
             Funciona incluso sin conexión.
           </div>
-          <div className="nav-item">
-            <Activity />
-            <span>Racha · PWA</span>
-          </div>
+          <Link to="/perfil" className="nav-item">
+            <Crown className={billingStatus.activePlan !== "free" ? "text-primary" : ""} />
+            <span>
+              {billingStatus.activePlan === "free"
+                ? "Plan Base · Mejorar"
+                : billingStatus.activePlan === "lifetime_byok"
+                  ? "BYOK Lifetime"
+                  : "Racha Pro"}
+            </span>
+          </Link>
         </div>
       </aside>
 
@@ -854,6 +1199,21 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
                     );
                   })}
                 </select>
+                {allTipsters.length > 0 && (
+                  <select
+                    aria-label="Tipster o estrategia"
+                    className="period-select category-select"
+                    value={tipsterFilter}
+                    onChange={(e) => setTipsterFilter(e.target.value)}
+                  >
+                    <option value="all">Todos los tipsters ({allTipsters.length})</option>
+                    {allTipsters.map((tip) => (
+                      <option key={tip} value={tip}>
+                        Tipster: {tip}
+                      </option>
+                    ))}
+                  </select>
+                )}
                 <select
                   aria-label="Periodo de estadísticas"
                   className="period-select"
@@ -911,6 +1271,64 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
                   type="highlight"
                   icon={<TrendingUp />}
                 />
+              </section>
+              <section className="roi-strip" aria-label="Rendimiento económico y ROI">
+                <article
+                  className={`roi-card ${
+                    stats.financials.settledWithOdds > 0
+                      ? stats.financials.netProfit >= 0
+                        ? "win"
+                        : "loss"
+                      : ""
+                  }`}
+                >
+                  <div className="roi-card-label">Beneficio neto</div>
+                  <div className="roi-card-value">
+                    {stats.financials.settledWithOdds > 0
+                      ? `${stats.financials.netProfit >= 0 ? "+" : ""}${stats.financials.netProfit} u`
+                      : "—"}
+                  </div>
+                  <div className="quiet">
+                    {stats.financials.settledWithOdds > 0
+                      ? `${stats.financials.totalStaked} u arriesgadas en resueltos`
+                      : "Agrega cuota y unidades para medir ganancia"}
+                  </div>
+                </article>
+                <article
+                  className={`roi-card ${
+                    stats.financials.roiPercent !== null
+                      ? stats.financials.roiPercent >= 0
+                        ? "win"
+                        : "loss"
+                      : ""
+                  }`}
+                >
+                  <div className="roi-card-label">ROI / Yield</div>
+                  <div className="roi-card-value">
+                    {stats.financials.roiPercent !== null
+                      ? `${stats.financials.roiPercent >= 0 ? "+" : ""}${stats.financials.roiPercent}%`
+                      : "—"}
+                  </div>
+                  <div className="quiet">
+                    {stats.financials.settledWithOdds > 0
+                      ? `Sobre ${stats.financials.settledWithOdds} picks con cuota`
+                      : "Sin picks resueltos con cuota"}
+                  </div>
+                </article>
+                <article className="roi-card">
+                  <div className="roi-card-label">Cuota media</div>
+                  <div className="roi-card-value">
+                    {stats.financials.averageOdds !== null
+                      ? `x${stats.financials.averageOdds}`
+                      : "—"}
+                  </div>
+                  <div className="quiet">Promedio decimal en resueltos</div>
+                </article>
+                <article className="roi-card">
+                  <div className="roi-card-label">Riesgo pendiente</div>
+                  <div className="roi-card-value">{stats.financials.pendingRisk} u</div>
+                  <div className="quiet">Excluido de ROI y tasa de acierto</div>
+                </article>
               </section>
               <div className="analytics-grid">
                 <section className="chart-panel">
@@ -975,6 +1393,124 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
                   </div>
                 </section>
               </div>
+              {tipsterAudit.length > 0 && (
+                <section className="audit-panel" aria-label="Auditoría de Tipsters y Estrategias">
+                  <div className="section-head flex-wrap">
+                    <h2 className="section-title">
+                      <Users className="text-primary" />
+                      Auditoría de Tipsters y Estrategias
+                    </h2>
+                    {tipsterFilter !== "all" && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="min-h-[36px]"
+                        onClick={() => setTipsterFilter("all")}
+                      >
+                        Mostrando: {tipsterFilter} · Ver todos
+                      </Button>
+                    )}
+                  </div>
+
+                  {losingTipsters.length > 0 && (
+                    <div className="audit-alert" role="status">
+                      <AlertTriangle size={16} className="shrink-0" />
+                      <span>
+                        Fuga detectada:{" "}
+                        <strong>{losingTipsters.map((t) => t.name).join(", ")}</strong> presenta ROI
+                        negativo con al menos 5 pronósticos con cuota. Evalúa reducir unidades o
+                        dejar de seguir esa fuente.
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="audit-table-wrap">
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>TIPSTER / ESTRATEGIA</th>
+                          <th>RESUELTOS</th>
+                          <th>ACIERTO (WILSON 95%)</th>
+                          <th>CUOTA MEDIA</th>
+                          <th>BENEFICIO NETO</th>
+                          <th>ROI</th>
+                          <th>VEREDICTO</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {tipsterAudit.map((row) => (
+                          <tr key={row.name}>
+                            <td>
+                              <button
+                                type="button"
+                                className="font-semibold text-foreground hover:text-primary hover:underline"
+                                onClick={() =>
+                                  setTipsterFilter((prev) => (prev === row.name ? "all" : row.name))
+                                }
+                              >
+                                {row.name}
+                              </button>
+                              <div className="quiet">{row.pending} pendientes</div>
+                            </td>
+                            <td className="font-mono">
+                              {row.settled} ({row.wins}A-{row.losses}F)
+                            </td>
+                            <td className="font-mono">
+                              {row.settled ? `${row.rate}%` : "—"}
+                              {row.confidence && (
+                                <span className="quiet ml-1">
+                                  ({row.confidence[0]}–{row.confidence[1]}%)
+                                </span>
+                              )}
+                            </td>
+                            <td className="font-mono">
+                              {row.averageOdds !== null ? `x${row.averageOdds}` : "—"}
+                            </td>
+                            <td
+                              className={`font-mono font-medium ${
+                                row.settledWithOdds > 0
+                                  ? row.netProfit >= 0
+                                    ? "text-success"
+                                    : "text-destructive"
+                                  : "text-muted-foreground"
+                              }`}
+                            >
+                              {row.settledWithOdds > 0
+                                ? `${row.netProfit >= 0 ? "+" : ""}${row.netProfit} u`
+                                : "—"}
+                            </td>
+                            <td
+                              className={`font-mono font-medium ${
+                                row.roiPercent !== null
+                                  ? row.roiPercent >= 0
+                                    ? "text-success"
+                                    : "text-destructive"
+                                  : "text-muted-foreground"
+                              }`}
+                            >
+                              {row.roiPercent !== null
+                                ? `${row.roiPercent >= 0 ? "+" : ""}${row.roiPercent}%`
+                                : "—"}
+                            </td>
+                            <td>
+                              <span className={`audit-verdict ${row.verdict}`}>
+                                {row.verdict === "profitable"
+                                  ? "Rentable"
+                                  : row.verdict === "losing"
+                                    ? "Te quita dinero"
+                                    : row.verdict === "small_sample"
+                                      ? "Muestra pequeña"
+                                      : "Sin cuotas"}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              )}
+
               {view === "stats" && (
                 <section className="mb-8 border-y border-border py-6">
                   <h2 className="section-title">Incertidumbre de tu precisión</h2>
@@ -1071,126 +1607,177 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
                     <tr>
                       <th>ENFRENTAMIENTO / DECISIÓN</th>
                       <th>TU ELECCIÓN</th>
+                      <th>CUOTA · UNIDADES</th>
                       <th>FECHA</th>
                       <th>RESULTADO</th>
                       <th />
                     </tr>
                   </thead>
                   <tbody>
-                    {shown.slice(0, view === "dashboard" ? 5 : shown.length).map((r) => (
-                      <tr key={r.id}>
-                        <td>
-                          <div className="event-cell">
-                            <span className="event-icon">
-                              <Target />
-                            </span>
-                            <div>
-                              <div className="event-name flex flex-wrap items-center gap-2">
-                                <span>{r.event_name}</span>
-                                {r._pendingSync && (
-                                  <span className="pending-chip" title="Pendiente de sincronizar">
-                                    <Clock size={11} /> Pendiente de envío
+                    {shown.slice(0, view === "dashboard" ? 5 : shown.length).map((r) => {
+                      const stakeUnit = r.stake ?? 1;
+                      const net =
+                        typeof r.odds === "number" && (r.outcome === "win" || r.outcome === "loss")
+                          ? Math.round(
+                              (r.outcome === "win" ? stakeUnit * (r.odds - 1) : -stakeUnit) * 100,
+                            ) / 100
+                          : null;
+                      return (
+                        <tr key={r.id}>
+                          <td>
+                            <div className="event-cell">
+                              <span className="event-icon">
+                                <Target />
+                              </span>
+                              <div>
+                                <div className="event-name flex flex-wrap items-center gap-2">
+                                  <span>{r.event_name}</span>
+                                  {r._pendingSync && (
+                                    <span className="pending-chip" title="Pendiente de sincronizar">
+                                      <Clock size={11} /> Pendiente de envío
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="quiet">
+                                  {r.category} · {r.tipster?.trim() || "Propio"}
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+                          <td>{r.pick}</td>
+                          <td className="font-mono text-xs">
+                            {typeof r.odds === "number" || typeof r.stake === "number" ? (
+                              <div className="flex flex-wrap items-center gap-2">
+                                {typeof r.odds === "number" && <span>x{r.odds.toFixed(2)}</span>}
+                                {typeof r.stake === "number" && (
+                                  <span className="text-muted-foreground">{r.stake} u</span>
+                                )}
+                                {net !== null && (
+                                  <span className={net >= 0 ? "text-success" : "text-destructive"}>
+                                    {net >= 0 ? `+${net}` : net} u
                                   </span>
                                 )}
                               </div>
-                              <div className="quiet">{r.category}</div>
-                            </div>
-                          </div>
-                        </td>
-                        <td>{r.pick}</td>
-                        <td className="text-muted-foreground">
-                          {new Date(r.played_at).toLocaleDateString("es", {
-                            day: "numeric",
-                            month: "short",
-                            year: "numeric",
-                          })}
-                        </td>
-                        <td>
-                          <select
-                            aria-label={`Resultado de ${r.event_name}`}
-                            className={`badge ${r.outcome}`}
-                            value={r.outcome}
-                            onChange={(e) =>
-                              changeOutcome(r.id, e.target.value as "pending" | "win" | "loss")
-                            }
-                          >
-                            <option value="pending">Pendiente</option>
-                            <option value="win">Acierto</option>
-                            <option value="loss">Fallo</option>
-                          </select>
-                        </td>
-                        <td>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            title="Eliminar pronóstico"
-                            aria-label={`Eliminar ${r.event_name}`}
-                            onClick={() => setDeleteTarget(r)}
-                            className="min-h-[40px] min-w-[40px]"
-                          >
-                            <Trash2 className="text-muted-foreground" />
-                          </Button>
-                        </td>
-                      </tr>
-                    ))}
+                            ) : (
+                              <span className="quiet">—</span>
+                            )}
+                          </td>
+                          <td className="text-muted-foreground">
+                            {new Date(r.played_at).toLocaleDateString("es", {
+                              day: "numeric",
+                              month: "short",
+                              year: "numeric",
+                            })}
+                          </td>
+                          <td>
+                            <select
+                              aria-label={`Resultado de ${r.event_name}`}
+                              className={`badge ${r.outcome}`}
+                              value={r.outcome}
+                              onChange={(e) =>
+                                changeOutcome(r.id, e.target.value as "pending" | "win" | "loss")
+                              }
+                            >
+                              <option value="pending">Pendiente</option>
+                              <option value="win">Acierto</option>
+                              <option value="loss">Fallo</option>
+                            </select>
+                          </td>
+                          <td>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              title="Eliminar pronóstico"
+                              aria-label={`Eliminar ${r.event_name}`}
+                              onClick={() => setDeleteTarget(r)}
+                              className="min-h-[40px] min-w-[40px]"
+                            >
+                              <Trash2 className="text-muted-foreground" />
+                            </Button>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
 
               {/* Mobile card list (<= 760px) */}
               <div className="mobile-history-cards">
-                {shown.slice(0, view === "dashboard" ? 5 : shown.length).map((r) => (
-                  <article key={r.id} className="mobile-history-card">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="event-name text-sm">{r.event_name}</div>
-                        <div className="quiet">
-                          {r.category} ·{" "}
-                          {new Date(r.played_at).toLocaleDateString("es", {
-                            day: "numeric",
-                            month: "short",
-                            year: "numeric",
-                          })}
+                {shown.slice(0, view === "dashboard" ? 5 : shown.length).map((r) => {
+                  const stakeUnit = r.stake ?? 1;
+                  const net =
+                    typeof r.odds === "number" && (r.outcome === "win" || r.outcome === "loss")
+                      ? Math.round(
+                          (r.outcome === "win" ? stakeUnit * (r.odds - 1) : -stakeUnit) * 100,
+                        ) / 100
+                      : null;
+                  return (
+                    <article key={r.id} className="mobile-history-card">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="event-name text-sm">{r.event_name}</div>
+                          <div className="quiet">
+                            {r.category} · {r.tipster?.trim() || "Propio"} ·{" "}
+                            {new Date(r.played_at).toLocaleDateString("es", {
+                              day: "numeric",
+                              month: "short",
+                              year: "numeric",
+                            })}
+                          </div>
                         </div>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          title="Eliminar pronóstico"
+                          aria-label={`Eliminar ${r.event_name}`}
+                          onClick={() => setDeleteTarget(r)}
+                          className="min-h-[44px] min-w-[44px] shrink-0"
+                        >
+                          <Trash2 className="text-muted-foreground" size={16} />
+                        </Button>
                       </div>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        title="Eliminar pronóstico"
-                        aria-label={`Eliminar ${r.event_name}`}
-                        onClick={() => setDeleteTarget(r)}
-                        className="min-h-[44px] min-w-[44px] shrink-0"
-                      >
-                        <Trash2 className="text-muted-foreground" size={16} />
-                      </Button>
-                    </div>
-                    <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-                      <div className="text-xs text-foreground">
-                        <span className="quiet mr-1">Elección:</span>
-                        {r.pick}
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                        <div className="text-xs text-foreground">
+                          <span className="quiet mr-1">Elección:</span>
+                          {r.pick}
+                          {(typeof r.odds === "number" || typeof r.stake === "number") && (
+                            <span className="ml-2 font-mono text-[11px] text-muted-foreground">
+                              {typeof r.odds === "number" ? `x${r.odds.toFixed(2)}` : ""}{" "}
+                              {typeof r.stake === "number" ? `· ${r.stake} u` : ""}
+                              {net !== null && (
+                                <span
+                                  className={`ml-1 ${net >= 0 ? "text-success" : "text-destructive"}`}
+                                >
+                                  ({net >= 0 ? `+${net}` : net} u)
+                                </span>
+                              )}
+                            </span>
+                          )}
+                        </div>
+                        <select
+                          aria-label={`Resultado móvil de ${r.event_name}`}
+                          className={`badge min-h-[38px] ${r.outcome}`}
+                          value={r.outcome}
+                          onChange={(e) =>
+                            changeOutcome(r.id, e.target.value as "pending" | "win" | "loss")
+                          }
+                        >
+                          <option value="pending">Pendiente</option>
+                          <option value="win">Acierto</option>
+                          <option value="loss">Fallo</option>
+                        </select>
                       </div>
-                      <select
-                        aria-label={`Resultado móvil de ${r.event_name}`}
-                        className={`badge min-h-[38px] ${r.outcome}`}
-                        value={r.outcome}
-                        onChange={(e) =>
-                          changeOutcome(r.id, e.target.value as "pending" | "win" | "loss")
-                        }
-                      >
-                        <option value="pending">Pendiente</option>
-                        <option value="win">Acierto</option>
-                        <option value="loss">Fallo</option>
-                      </select>
-                    </div>
-                    {r._pendingSync && (
-                      <div className="mt-2">
-                        <span className="pending-chip">
-                          <Clock size={11} /> Pendiente de sincronizar
-                        </span>
-                      </div>
-                    )}
-                  </article>
-                ))}
+                      {r._pendingSync && (
+                        <div className="mt-2">
+                          <span className="pending-chip">
+                            <Clock size={11} /> Pendiente de sincronizar
+                          </span>
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
               </div>
 
               {!shown.length && (
@@ -1671,6 +2258,121 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
                   </div>
                 </form>
 
+                <section
+                  className="mt-4 border-t border-border pt-6"
+                  aria-label="Plan y Suscripción Stripe"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h2 className="section-title mb-1">
+                        <CreditCard className="text-primary" /> Plan y Suscripción
+                      </h2>
+                      <p className="subtitle">
+                        Desbloquea lectura OCR Vision de tickets, auditoría completa de tipsters y
+                        créditos de búsqueda en vivo con Stripe.
+                      </p>
+                    </div>
+                    {billingStatus.hasCustomer && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="min-h-[40px]"
+                        disabled={billingBusy !== null || !isOnline}
+                        onClick={() => void handleOpenPortal()}
+                      >
+                        {billingBusy === "portal" ? (
+                          <LoaderCircle className="animate-spin" size={15} />
+                        ) : (
+                          <ExternalLink size={15} />
+                        )}
+                        Administrar suscripción
+                      </Button>
+                    )}
+                  </div>
+
+                  {billingNotice && (
+                    <p className="mt-3 text-xs text-primary" role="status">
+                      {billingNotice}
+                    </p>
+                  )}
+
+                  {!billingStatus.billingConfigured && (
+                    <p className="quiet mt-3">
+                      Pasarela Stripe lista para activarse: configura <code>STRIPE_SECRET_KEY</code>{" "}
+                      y los Price IDs (<code>STRIPE_PRICE_*</code>) en las variables de entorno del
+                      servidor para cobrar en producción o pruebas.
+                    </p>
+                  )}
+
+                  <div className="billing-grid mt-4">
+                    {PLAN_CATALOG.map((plan) => {
+                      const isCurrent = billingStatus.activePlan === plan.id;
+                      const paidPlanId = plan.id === "free" ? null : plan.id;
+                      const isConfigured =
+                        paidPlanId === null ? true : billingStatus.availablePlans[paidPlanId];
+                      return (
+                        <article key={plan.id} className={`plan-card ${isCurrent ? "active" : ""}`}>
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <strong className="text-sm font-bold">{plan.name}</strong>
+                              <div className="quiet">{plan.description}</div>
+                            </div>
+                            {(isCurrent || plan.badge) && (
+                              <span className={`llm-pill-status ${isCurrent ? "ready" : ""}`}>
+                                {isCurrent ? "Tu plan actual" : plan.badge}
+                              </span>
+                            )}
+                          </div>
+                          <div>
+                            <span className="plan-price">{plan.priceLabel}</span>{" "}
+                            <span className="quiet">{plan.cadence}</span>
+                          </div>
+                          <ul className="plan-features">
+                            {plan.features.map((feat) => (
+                              <li key={feat}>
+                                <Check size={13} className="mt-0.5 shrink-0 text-primary" />
+                                <span>{feat}</span>
+                              </li>
+                            ))}
+                          </ul>
+                          <div className="mt-auto pt-2">
+                            {paidPlanId === null ? (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                className="w-full min-h-[42px]"
+                                disabled
+                              >
+                                {isCurrent ? "Plan activo" : "Plan incluido"}
+                              </Button>
+                            ) : (
+                              <Button
+                                type="button"
+                                variant={isCurrent ? "secondary" : "default"}
+                                className="w-full min-h-[42px]"
+                                disabled={isCurrent || billingBusy !== null || !isOnline}
+                                onClick={() => void handleCheckout(paidPlanId)}
+                              >
+                                {billingBusy === paidPlanId ? (
+                                  <LoaderCircle className="animate-spin" size={15} />
+                                ) : (
+                                  <CreditCard size={15} />
+                                )}
+                                {isCurrent
+                                  ? "Activo en tu cuenta"
+                                  : isConfigured
+                                    ? `Elegir ${plan.name}`
+                                    : `Activar ${plan.name} (Stripe)`}
+                              </Button>
+                            )}
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </section>
+
                 <section className="mt-4 border-t border-border pt-6">
                   <h2 className="section-title mb-2">
                     <Tag className="text-primary" /> Mis categorías
@@ -1980,6 +2682,42 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
             Tu decisión, antes de conocer el resultado. Funciona incluso sin conexión.
           </DialogDescription>
           <form onSubmit={savePrediction} className="form-grid">
+            <div className="ocr-box">
+              <div>
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                  <Camera size={14} className="text-primary" />
+                  Leer captura de ticket con IA (OCR Vision)
+                </div>
+                <div className="quiet mt-0.5">
+                  Sube una captura de Bet365, Caliente, Binance o Polymarket para autorrellenar.
+                </div>
+              </div>
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-xs font-medium hover:border-primary">
+                {scanningTicket ? (
+                  <LoaderCircle size={14} className="animate-spin text-primary" />
+                ) : (
+                  <Camera size={14} className="text-primary" />
+                )}
+                <span>{scanningTicket ? "Leyendo ticket…" : "Subir captura"}</span>
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="sr-only"
+                  disabled={scanningTicket || !isOnline}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    void handleScanTicket(file);
+                  }}
+                />
+              </label>
+            </div>
+            {ticketOcrNotice && (
+              <p className="text-xs text-primary" role="status">
+                {ticketOcrNotice}
+              </p>
+            )}
+
             <label className="field">
               {isMarketCategory(draft.category)
                 ? "Activo, par o escenario"
@@ -2083,6 +2821,41 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
                 )}
               </div>
             </div>
+            <div className="form-two">
+              <label className="field">
+                Cuota decimal (opcional · ROI)
+                <input
+                  type="number"
+                  step="0.01"
+                  min="1.01"
+                  max="1000"
+                  placeholder="Ej. 1.85"
+                  value={draft.odds}
+                  onChange={(e) => setDraft({ ...draft, odds: e.target.value })}
+                />
+              </label>
+              <label className="field">
+                Unidades o importe (opcional)
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  max="1000000"
+                  placeholder="Ej. 2 (por defecto 1 u)"
+                  value={draft.stake}
+                  onChange={(e) => setDraft({ ...draft, stake: e.target.value })}
+                />
+              </label>
+            </div>
+            <label className="field">
+              Tipster o estrategia (para auditar rentabilidad)
+              <input
+                maxLength={80}
+                placeholder="Ej. Propio, Canal VIP Fútbol, Estrategia Scalping…"
+                value={draft.tipster}
+                onChange={(e) => setDraft({ ...draft, tipster: e.target.value })}
+              />
+            </label>
             <div className="form-two">
               <label className="field">
                 Fecha del evento
@@ -2296,12 +3069,16 @@ function AuthDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [popupBlocked, setPopupBlocked] = useState(false);
+  const [isStandalonePwa, setIsStandalonePwa] = useState(false);
   const { user } = useRachaAuth();
 
-  const isStandalonePwa =
-    typeof window !== "undefined" &&
-    (window.matchMedia?.("(display-mode: standalone)")?.matches ||
-      (window.navigator as { standalone?: boolean }).standalone === true);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    setIsStandalonePwa(
+      window.matchMedia?.("(display-mode: standalone)")?.matches ||
+        (window.navigator as { standalone?: boolean }).standalone === true,
+    );
+  }, []);
 
   useEffect(() => {
     if (user) {

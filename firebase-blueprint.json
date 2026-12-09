@@ -41,6 +41,19 @@
           "enum": ["pending", "win", "loss"],
           "description": "Outcome state of the prediction."
         },
+        "odds": {
+          "type": "number",
+          "description": "Optional decimal odds/multiplier (>= 1.01)."
+        },
+        "stake": {
+          "type": "number",
+          "description": "Optional units or amount staked (> 0)."
+        },
+        "tipster": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Optional source strategy or tipster label for ROI auditing."
+        },
         "notes": {
           "type": "string",
           "maxLength": 2000,

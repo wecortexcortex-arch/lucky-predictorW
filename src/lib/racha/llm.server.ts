@@ -352,3 +352,100 @@ export async function runProviderAnalysis(params: {
     };
   }
 }
+
+export async function runVisionTicketExtraction(params: {
+  imageBase64: string;
+  mimeType: string;
+  prompt: string;
+  userKeys?: UserApiKeys | undefined;
+}): Promise<{ text: string | null; provider: LlmProviderId | null; error?: string }> {
+  const geminiKey = params.userKeys?.gemini?.trim() || process.env["GEMINI_API_KEY"]?.trim();
+  if (geminiKey) {
+    try {
+      const ai = new GoogleGenAI({
+        apiKey: geminiKey,
+        httpOptions: {
+          headers: {
+            "User-Agent": "aistudio-build",
+          },
+        },
+      });
+      const response = await ai.models.generateContent({
+        model: "gemini-4-hydrogen",
+        contents: [
+          {
+            role: "user",
+            parts: [
+              { text: params.prompt },
+              {
+                inlineData: {
+                  mimeType: params.mimeType,
+                  data: params.imageBase64,
+                },
+              },
+            ],
+          },
+        ],
+        config: {
+          responseMimeType: "application/json",
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        },
+      });
+      const text = response.text?.trim() || null;
+      if (text) return { text, provider: "gemini" };
+    } catch (err) {
+      console.error("Gemini Vision ticket extraction error:", err);
+    }
+  }
+
+  const openRouterKey =
+    params.userKeys?.openrouter?.trim() || process.env["OPENROUTER_API_KEY"]?.trim();
+  if (openRouterKey) {
+    try {
+      const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${openRouterKey}`,
+          "Content-Type": "application/json",
+          "X-Title": "Racha",
+        },
+        body: JSON.stringify({
+          model: "google/gemini-2.5-flash",
+          messages: [
+            {
+              role: "user",
+              content: [
+                { type: "text", text: params.prompt },
+                {
+                  type: "image_url",
+                  image_url: {
+                    url: `data:${params.mimeType};base64,${params.imageBase64}`,
+                  },
+                },
+              ],
+            },
+          ],
+          temperature: 0.1,
+          max_tokens: 700,
+        }),
+        signal: AbortSignal.timeout(20000),
+      });
+      if (response.ok) {
+        const json = (await response.json()) as {
+          choices?: Array<{ message?: { content?: string } }>;
+        };
+        const text = json.choices?.[0]?.message?.content?.trim() || null;
+        if (text) return { text, provider: "openrouter" };
+      }
+    } catch (err) {
+      console.error("OpenRouter Vision fallback error:", err);
+    }
+  }
+
+  return {
+    text: null,
+    provider: null,
+    error:
+      "Falta GEMINI_API_KEY (u OpenRouter) para leer capturas de ticket. Agrégala en Mi perfil > Ajustes de APIs.",
+  };
+}

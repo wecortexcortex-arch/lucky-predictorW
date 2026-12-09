@@ -1011,6 +1011,141 @@
   .section-title {
     font-size: 13px;
   }
+  .roi-strip,
+  .billing-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .audit-table-wrap {
+    overflow-x: auto;
+  }
+}
+.roi-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 26px;
+}
+.roi-card {
+  border: 1px solid var(--border);
+  background: var(--card);
+  border-radius: 8px;
+  padding: 15px 18px;
+}
+.roi-card-label {
+  font-size: 10px;
+  color: var(--muted-foreground);
+  text-transform: uppercase;
+  letter-spacing: 0.9px;
+}
+.roi-card-value {
+  font-family: var(--font-mono);
+  font-size: 22px;
+  font-weight: 500;
+  margin: 8px 0 4px;
+}
+.roi-card.win .roi-card-value {
+  color: var(--success);
+}
+.roi-card.loss .roi-card-value {
+  color: var(--destructive);
+}
+.audit-panel {
+  border: 1px solid var(--border);
+  background: var(--card);
+  border-radius: 8px;
+  padding: 22px;
+  margin-bottom: 30px;
+}
+.audit-alert {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in oklch, var(--destructive) 35%, var(--border));
+  background: color-mix(in oklch, var(--destructive) 9%, var(--background));
+  color: var(--destructive);
+  font-size: 12px;
+  margin-bottom: 16px;
+}
+.audit-verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+.audit-verdict.profitable {
+  color: var(--success);
+  background: color-mix(in oklch, var(--success) 12%, var(--background));
+}
+.audit-verdict.losing {
+  color: var(--destructive);
+  background: color-mix(in oklch, var(--destructive) 12%, var(--background));
+}
+.audit-verdict.small_sample {
+  color: var(--warning);
+  background: color-mix(in oklch, var(--warning) 12%, var(--background));
+}
+.audit-verdict.no_odds {
+  color: var(--muted-foreground);
+  background: var(--secondary);
+}
+.ocr-box {
+  border: 1px dashed color-mix(in oklch, var(--primary) 45%, var(--border));
+  background: color-mix(in oklch, var(--primary) 4%, var(--card));
+  border-radius: 8px;
+  padding: 12px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.billing-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.plan-card {
+  border: 1px solid var(--border);
+  background: var(--card);
+  border-radius: 8px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.plan-card.active {
+  border-color: var(--primary);
+  background: color-mix(in oklch, var(--primary) 5%, var(--card));
+}
+.plan-price {
+  font-family: var(--font-mono);
+  font-size: 24px;
+  font-weight: 600;
+}
+.plan-features {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 7px;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+.plan-features li {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+}
+@media (max-width: 760px) {
+  .roi-strip,
+  .billing-grid {
+    grid-template-columns: 1fr;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   * {

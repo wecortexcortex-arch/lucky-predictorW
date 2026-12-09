@@ -28,6 +28,9 @@ export interface PredictionRecord {
   pick: string;
   played_at: string;
   outcome: "pending" | "win" | "loss";
+  odds?: number;
+  stake?: number;
+  tipster?: string;
   notes?: string;
   source_url?: string;
   ai_analysis?: string;
@@ -185,6 +188,9 @@ export function sanitizePredictionPayload(
     pick: string;
     played_at: string;
     outcome: "pending" | "win" | "loss";
+    odds?: number;
+    stake?: number;
+    tipster?: string;
     notes?: string;
     source_url?: string;
     ai_analysis?: string;
@@ -208,6 +214,21 @@ export function sanitizePredictionPayload(
     outcome: draft.outcome,
   };
 
+  if (typeof draft.odds === "number" && Number.isFinite(draft.odds)) {
+    const safeOdds = Math.round(draft.odds * 1000) / 1000;
+    if (safeOdds >= 1.01 && safeOdds <= 1000) {
+      payload["odds"] = safeOdds;
+    }
+  }
+  if (typeof draft.stake === "number" && Number.isFinite(draft.stake)) {
+    const safeStake = Math.round(draft.stake * 100) / 100;
+    if (safeStake >= 0.01 && safeStake <= 1000000) {
+      payload["stake"] = safeStake;
+    }
+  }
+  if (draft.tipster && draft.tipster.trim()) {
+    payload["tipster"] = draft.tipster.trim().slice(0, 80);
+  }
   if (draft.notes && draft.notes.trim()) {
     payload["notes"] = draft.notes.trim().slice(0, 2000);
   }
@@ -250,6 +271,9 @@ export function subscribeUserPredictions(
           played_at: String(d["played_at"] ?? ""),
           outcome: (d["outcome"] as "pending" | "win" | "loss") ?? "pending",
         };
+        if (typeof d["odds"] === "number" && Number.isFinite(d["odds"])) row.odds = d["odds"];
+        if (typeof d["stake"] === "number" && Number.isFinite(d["stake"])) row.stake = d["stake"];
+        if (typeof d["tipster"] === "string") row.tipster = d["tipster"];
         if (typeof d["notes"] === "string") row.notes = d["notes"];
         if (typeof d["source_url"] === "string") row.source_url = d["source_url"];
         if (typeof d["ai_analysis"] === "string") row.ai_analysis = d["ai_analysis"];

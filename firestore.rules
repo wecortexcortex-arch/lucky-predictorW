@@ -56,6 +56,9 @@ service cloud.firestore {
           'pick',
           'played_at',
           'outcome',
+          'odds',
+          'stake',
+          'tipster',
           'notes',
           'source_url',
           'ai_analysis',
@@ -78,6 +81,9 @@ service cloud.firestore {
         && data.played_at.size() >= 4
         && data.played_at.size() <= 64
         && data.outcome in ['pending', 'win', 'loss']
+        && (!('odds' in data) || (data.odds is number && data.odds >= 1.01 && data.odds <= 1000))
+        && (!('stake' in data) || (data.stake is number && data.stake >= 0.01 && data.stake <= 1000000))
+        && (!('tipster' in data) || (data.tipster is string && data.tipster.size() <= 80))
         && (!('notes' in data) || (data.notes is string && data.notes.size() <= 2000))
         && (!('source_url' in data) || (data.source_url is string && data.source_url.size() <= 1000))
         && (!('ai_analysis' in data) || (data.ai_analysis is string && data.ai_analysis.size() <= 5000))
@@ -141,6 +147,9 @@ service cloud.firestore {
             'pick',
             'played_at',
             'outcome',
+            'odds',
+            'stake',
+            'tipster',
             'notes',
             'source_url',
             'ai_analysis',
