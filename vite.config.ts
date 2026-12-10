@@ -62,6 +62,7 @@ export default defineConfig({
         ],
       },
       workbox: {
+        cleanupOutdatedCaches: true,
         navigateFallback: null,
         navigateFallbackDenylist: [/^\/__/],
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff,woff2,webmanifest}"],
@@ -72,7 +73,6 @@ export default defineConfig({
             handler: "NetworkFirst",
             options: {
               cacheName: "racha-pages-cache",
-              networkTimeoutSeconds: 3,
               expiration: {
                 maxEntries: 20,
                 maxAgeSeconds: 60 * 60 * 24 * 30,
@@ -113,8 +113,7 @@ export default defineConfig({
         ],
       },
       devOptions: {
-        enabled: true,
-        type: "module",
+        enabled: false,
       },
     }),
   ],

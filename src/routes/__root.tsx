@@ -8,7 +8,7 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { onAuthStateChanged, type User } from "firebase/auth";
 
 import {
@@ -123,7 +123,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="es">
+    <html lang="es" suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>
@@ -186,18 +186,35 @@ function RootComponent() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    import("virtual:pwa-register")
-      .then(({ registerSW }) => {
-        registerSW({ immediate: true });
-      })
-      .catch(() => {
-        // PWA registration skipped when SW unsupported
+    if (import.meta.env.PROD) {
+      import("virtual:pwa-register")
+        .then(({ registerSW }) => {
+          registerSW({ immediate: true });
+        })
+        .catch(() => {
+          // PWA registration skipped when SW unsupported
+        });
+      return;
+    }
+
+    // Unregister any stale dev Service Worker so dev SSR HTML always matches live Vite modules.
+    if ("serviceWorker" in navigator) {
+      void navigator.serviceWorker.getRegistrations().then((regs) => {
+        for (const reg of regs) {
+          void reg.unregister();
+        }
       });
+    }
+    if ("caches" in window) {
+      void caches.delete("racha-pages-cache");
+    }
   }, []);
+
+  const authValue = useMemo(() => ({ user, ready }), [user, ready]);
 
   return (
     <QueryClientProvider client={queryClient}>
-      <AuthContext.Provider value={{ user, ready }}>
+      <AuthContext.Provider value={authValue}>
         <Outlet />
       </AuthContext.Provider>
     </QueryClientProvider>

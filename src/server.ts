@@ -1,5 +1,6 @@
 import "./lib/error-capture";
 
+import firebaseConfig from "../firebase-applet-config.json";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 
@@ -16,6 +17,42 @@ async function getServerEntry(): Promise<ServerEntry> {
     );
   }
   return serverEntryPromise;
+}
+
+// Dynamically proxies /__/auth/* and /__/firebase/init.json to the configured Firebase project
+// (VITE_FIREBASE_PROJECT_ID or firebase-applet-config.json) so no project ID is static.
+async function maybeProxyFirebaseAuth(request: Request): Promise<Response | null> {
+  const url = new URL(request.url);
+  if (!url.pathname.startsWith("/__/auth/") && url.pathname !== "/__/firebase/init.json") {
+    return null;
+  }
+  const projectId = process.env["VITE_FIREBASE_PROJECT_ID"]?.trim() || firebaseConfig.projectId;
+  const targetHost = `${projectId}.firebaseapp.com`;
+  const targetUrl = `https://${targetHost}${url.pathname}${url.search}`;
+  const headers = new Headers(request.headers);
+  headers.set("host", targetHost);
+  headers.delete("content-length");
+
+  const body =
+    request.method === "GET" || request.method === "HEAD" ? undefined : await request.arrayBuffer();
+
+  const upstream = await fetch(targetUrl, {
+    method: request.method,
+    headers,
+    ...(body !== undefined ? { body } : {}),
+    redirect: "manual",
+  });
+
+  const outHeaders = new Headers(upstream.headers);
+  outHeaders.delete("content-encoding");
+  outHeaders.delete("content-length");
+  outHeaders.set("cross-origin-opener-policy", "same-origin-allow-popups");
+
+  return new Response(upstream.body, {
+    status: upstream.status,
+    statusText: upstream.statusText,
+    headers: outHeaders,
+  });
 }
 
 // h3 swallows in-handler throws into a normal 500 Response with body
@@ -61,6 +98,9 @@ function withPopupOpenerPolicy(response: Response): Response {
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
+      const proxied = await maybeProxyFirebaseAuth(request);
+      if (proxied) return proxied;
+
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
       const normalized = await normalizeCatastrophicSsrResponse(response);

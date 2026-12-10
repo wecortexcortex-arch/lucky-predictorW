@@ -367,6 +367,17 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
     setProviderPref(readStoredProviderPref());
   }, []);
 
+  // Re-open auth dialog automatically if a redirect came back without session due to third-party storage partitioning
+  useEffect(() => {
+    if (typeof window === "undefined" || user) return;
+    if (window.sessionStorage.getItem(REDIRECT_STORAGE_BLOCKED_KEY)) {
+      setAuthOpen(true);
+    }
+    const onBlocked = () => setAuthOpen(true);
+    window.addEventListener("racha:redirect-storage-blocked", onBlocked);
+    return () => window.removeEventListener("racha:redirect-storage-blocked", onBlocked);
+  }, [user]);
+
   // Fetch provider & billing configuration availability from server when online
   useEffect(() => {
     if (!isOnline) return;
@@ -1083,7 +1094,7 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
   return (
     <div className="racha-layout">
       <aside className="racha-sidebar" aria-label="Navegación principal">
-        <Link to="/" className="brand">
+        <Link to="/" className="brand" activeProps={{ className: "" }}>
           <span className="brand-symbol">
             <Activity size={24} />
           </span>
@@ -1092,7 +1103,13 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
         <div className="nav-label">TU ESPACIO</div>
         <nav>
           {nav.map((n) => (
-            <Link key={n.view} to={n.to} className={`nav-item ${view === n.view ? "active" : ""}`}>
+            <Link
+              key={n.view}
+              to={n.to}
+              activeOptions={{ exact: true }}
+              activeProps={{ className: "" }}
+              className={`nav-item ${view === n.view ? "active" : ""}`}
+            >
               <n.icon />
               <span>{n.label}</span>
             </Link>
@@ -1120,7 +1137,7 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
 
       <div className="min-w-0">
         <header className="topbar">
-          <Link to="/" className="brand mobile-brand">
+          <Link to="/" className="brand mobile-brand" activeProps={{ className: "" }}>
             <span className="brand-symbol">
               <Activity size={20} />
             </span>
@@ -3109,6 +3126,7 @@ function AuthDialog({
     if (typeof window !== "undefined") {
       const blocked = window.sessionStorage.getItem(REDIRECT_STORAGE_BLOCKED_KEY);
       if (blocked) {
+        setShowDebug(true);
         setError(
           "El navegador bloqueó el almacenamiento de la redirección al volver de Google (cookies de terceros). Usa el botón «Continuar con Google» para abrir la ventana emergente directa.",
         );
@@ -3119,6 +3137,7 @@ function AuthDialog({
   useEffect(() => {
     if (typeof window === "undefined") return;
     const onBlocked = () => {
+      setShowDebug(true);
       setError(
         "El navegador bloqueó el almacenamiento de la redirección al volver de Google (cookies de terceros). Usa «Continuar con Google» para abrir la ventana emergente directa.",
       );
@@ -3157,6 +3176,7 @@ function AuthDialog({
       onOpenChange(false);
     } catch (err) {
       const code = (err as { code?: string })?.code ?? "";
+      setShowDebug(true);
       pushAuthDebug("dialog:popup-catch", {
         code,
         message: err instanceof Error ? err.message : String(err),

@@ -15,6 +15,7 @@ import {
   getDocFromServer,
   getFirestore,
   initializeFirestore,
+  memoryLocalCache,
   persistentLocalCache,
   persistentMultipleTabManager,
   type Firestore,
@@ -124,12 +125,26 @@ try {
           localCache: persistentLocalCache({
             tabManager: persistentMultipleTabManager(),
           }),
+          experimentalForceLongPolling: true,
         }
       : {},
     resolvedConfig.firestoreDatabaseId,
   );
 } catch {
-  firestoreInstance = getFirestore(app, resolvedConfig.firestoreDatabaseId);
+  try {
+    firestoreInstance = initializeFirestore(
+      app,
+      typeof window !== "undefined"
+        ? {
+            localCache: memoryLocalCache(),
+            experimentalForceLongPolling: true,
+          }
+        : {},
+      resolvedConfig.firestoreDatabaseId,
+    );
+  } catch {
+    firestoreInstance = getFirestore(app, resolvedConfig.firestoreDatabaseId);
+  }
 }
 
 export const db: Firestore = firestoreInstance;
@@ -138,6 +153,10 @@ export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: "select_account" });
 
 if (typeof window !== "undefined") {
+  const priorLogs = getAuthDebugLogs();
+  if (priorLogs.length > 0) {
+    console.info("[RachaAuthDebug:history]\n" + priorLogs.join("\n"));
+  }
   pushAuthDebug("firebase:init", {
     projectId: resolvedConfig.projectId,
     authDomain: resolvedConfig.authDomain,
@@ -232,10 +251,11 @@ function openPopupSynchronously(): Window | null {
   const left = Math.max(Math.round((window.screen.availWidth - width) / 2), 0);
   const top = Math.max(Math.round((window.screen.availHeight - height) / 2), 0);
   const features = `location=yes,resizable=yes,statusbar=yes,toolbar=no,scrollbars=yes,width=${width},height=${height},top=${top},left=${left}`;
-  const win = nativeWindowOpen("", `racha_google_auth_${Date.now()}`, features);
+  const win = nativeWindowOpen("about:blank", `racha_google_auth_${Date.now()}`, features);
   pushAuthDebug("popup:sync-open", {
     opened: Boolean(win),
     closed: win ? win.closed : null,
+    isSecureContext: window.isSecureContext,
   });
   if (win) {
     try {
@@ -276,16 +296,38 @@ class SyncPopupRedirectResolver {
     return this.base._overrideRedirectResult;
   }
 
-  _initialize(a: unknown) {
-    return this.base._initialize(a);
+  async _initialize(a: unknown) {
+    try {
+      const res = await this.base._initialize(a);
+      pushAuthDebug("popup:resolver-init-ok");
+      return res;
+    } catch (err) {
+      pushAuthDebug("popup:resolver-init-err", {
+        code: (err as { code?: string })?.code ?? "unknown",
+        message: err instanceof Error ? err.message : String(err),
+      });
+      throw err;
+    }
   }
 
-  _originValidation(a: unknown) {
-    return this.base._originValidation(a);
+  async _originValidation(a: unknown) {
+    try {
+      await this.base._originValidation(a);
+      pushAuthDebug("popup:origin-valid-ok");
+    } catch (err) {
+      pushAuthDebug("popup:origin-valid-err", {
+        code: (err as { code?: string })?.code ?? "unknown",
+        message: err instanceof Error ? err.message : String(err),
+      });
+      throw err;
+    }
   }
 
   _isIframeWebStorageSupported(a: unknown, cb: (support: boolean) => unknown) {
-    return this.base._isIframeWebStorageSupported(a, cb);
+    return this.base._isIframeWebStorageSupported(a, (support) => {
+      pushAuthDebug("popup:iframe-storage", { support });
+      return cb(support);
+    });
   }
 
   _openRedirect(a: unknown, p: unknown, t: unknown, e?: string) {

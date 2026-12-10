@@ -390,7 +390,7 @@
         "project": "Racha",
         "summary": {
           "totalFiles": 95,
-          "totalImportEdges": 111,
+          "totalImportEdges": 112,
           "artifactProducers": [
             "src/components/racha/workspace.tsx",
             "src/lib/error-page.ts",
@@ -469,7 +469,11 @@
             },
             "externalImports": [],
             "imports": [],
-            "importedBy": ["src/lib/firebase/auth-middleware.ts", "src/lib/firebase/client.ts"]
+            "importedBy": [
+              "src/lib/firebase/auth-middleware.ts",
+              "src/lib/firebase/client.ts",
+              "src/server.ts"
+            ]
           },
           {
             "id": "firebase-blueprint.json",
@@ -617,8 +621,8 @@
             "id": "src/components/racha/workspace.tsx",
             "label": "workspace.tsx",
             "layer": "components",
-            "lines": 3210,
-            "role": "Interfaz principal de Racha (hidratación SSR-safe): dashboard ROI/Yield, auditoría de tipsters y estrategias, historial con cuotas/unidades, OCR Vision de tickets, explorador Parallel multi-LLM y pasarela Stripe.",
+            "lines": 3326,
+            "role": "Interfaz principal de Racha (hidratación SSR-safe): dashboard ROI/Yield, auditoría de tipsters y estrategias, historial con cuotas/unidades, OCR Vision de tickets, explorador Parallel multi-LLM, pasarela Stripe y panel de depuración Auth en vivo.",
             "functions": [
               {
                 "name": "compressTicketImageToBase64(file)",
@@ -1773,16 +1777,20 @@
             "id": "src/lib/firebase/client.ts",
             "label": "client.ts",
             "layer": "firebase",
-            "lines": 259,
-            "role": "Inicializa Firebase App dinámicamente (VITE_FIREBASE_* sobre firebase-applet-config.json), Firebase Auth (popup síncrono + prewarm) y Firestore con caché IndexedDB.",
+            "lines": 423,
+            "role": "Inicializa Firebase App dinámicamente (VITE_FIREBASE_* sobre firebase-applet-config.json), Firebase Auth (popup síncrono + SyncPopupRedirectResolver instrumentado + prewarm), traza persistente [RachaAuthDebug:history] y Firestore con caché IndexedDB.",
             "functions": [
+              {
+                "name": "pushAuthDebug / getAuthDebugLogs / clearAuthDebugLogs",
+                "desc": "Persiste trazas [RachaAuthDebug] en sessionStorage e imprime [RachaAuthDebug:history] tras recargas o redirecciones."
+              },
               {
                 "name": "resolveFirebaseConfig()",
                 "desc": "Resuelve dinámicamente apiKey, authDomain, projectId y firestoreDatabaseId desde VITE_FIREBASE_* con fallback a firebase-applet-config.json."
               },
               {
                 "name": "prewarmGoogleAuth() / SyncPopupRedirectResolver",
-                "desc": "Preinicializa /__/auth/iframe y abre la ventana emergente síncronamente al clic para evitar auth/popup-blocked en Firefox."
+                "desc": "Preinicializa /__/auth/iframe, instrumenta _initialize/_originValidation/_isIframeWebStorageSupported y abre el popup síncronamente al clic."
               },
               {
                 "name": "handleFirestoreError(error, operationType, path)",
@@ -2314,8 +2322,8 @@
             "id": "src/routes/__root.tsx",
             "label": "__root.tsx",
             "layer": "routes",
-            "lines": 163,
-            "role": "Raíz de TanStack Router: configura HTML, meta PWA, AuthContext de Firebase y registro del Service Worker.",
+            "lines": 206,
+            "role": "Raíz de TanStack Router: configura HTML, meta PWA, AuthContext de Firebase, consumo instrumentado de getRedirectResult y registro del Service Worker.",
             "functions": [
               {
                 "name": "NotFoundComponent()",
@@ -2480,9 +2488,17 @@
             "id": "src/server.ts",
             "label": "server.ts",
             "layer": "server",
-            "lines": 65,
-            "role": "Entrada personalizada de servidor SSR/Nitro: captura errores no manejados de h3 y sirve página de error segura.",
+            "lines": 122,
+            "role": "Entrada personalizada de servidor SSR/Nitro: proxy dinámico /__/auth/* hacia VITE_FIREBASE_PROJECT_ID (o firebase-applet-config.json), cabecera COOP same-origin-allow-popups y captura de errores SSR.",
             "functions": [
+              {
+                "name": "maybeProxyFirebaseAuth(request)",
+                "desc": "Reenvía /__/auth/* y /__/firebase/init.json dinámicamente al projectId activo sin rutas estáticas."
+              },
+              {
+                "name": "withPopupOpenerPolicy(response)",
+                "desc": "Asegura Cross-Origin-Opener-Policy: same-origin-allow-popups para permitir window.opener en Google Auth."
+              },
               {
                 "name": "getServerEntry()",
                 "desc": "Carga perezosamente el entry server de TanStack Start."
@@ -2502,10 +2518,14 @@
             ],
             "artifacts": {
               "generates": true,
-              "summary": "SÍ (respuesta HTTP HTML): En fallos 500 genera la respuesta HTML usando renderErrorPage()."
+              "summary": "SÍ (respuesta HTTP HTML / proxy Auth): Proxy dinámico /__/auth/* y generación de HTML 500 con renderErrorPage()."
             },
             "externalImports": ["@tanstack/react-start/server-entry"],
-            "imports": ["src/lib/error-capture.ts", "src/lib/error-page.ts"],
+            "imports": [
+              "firebase-applet-config.json",
+              "src/lib/error-capture.ts",
+              "src/lib/error-page.ts"
+            ],
             "importedBy": []
           },
           {
@@ -2620,8 +2640,8 @@
             "id": "vercel.json",
             "label": "vercel.json",
             "layer": "config",
-            "lines": 49,
-            "role": "Configuración Vercel: proxy reverse same-origin /__/auth/* hacia Firebase Auth (evita bloqueo/particionado de cookies en redirección) y cabeceras COOP.",
+            "lines": 40,
+            "role": "Configuración Vercel: cabeceras Cross-Origin-Opener-Policy (same-origin-allow-popups) y caché PWA (el proxy /__/auth/* es dinámico en src/server.ts).",
             "functions": [],
             "artifacts": {
               "generates": false,
@@ -2635,7 +2655,7 @@
             "id": "vite.config.ts",
             "label": "vite.config.ts",
             "layer": "config",
-            "lines": 117,
+            "lines": 127,
             "role": "Configuración de Vite + TanStack Start + VitePWA (manifiesto, Service Worker Workbox, caché offline y puerto 3000).",
             "functions": [
               {
@@ -3091,6 +3111,10 @@
           {
             "from": "src/routes/perfil.tsx",
             "to": "src/components/racha/workspace.tsx"
+          },
+          {
+            "from": "src/server.ts",
+            "to": "firebase-applet-config.json"
           },
           {
             "from": "src/server.ts",
