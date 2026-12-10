@@ -43,7 +43,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import {
+  clearAuthDebugLogs,
+  getAuthDebugLogs,
   prewarmGoogleAuth,
+  pushAuthDebug,
   REDIRECT_STORAGE_BLOCKED_KEY,
   resolvedAuthDomain,
   signInWithGoogle,
@@ -3077,19 +3080,32 @@ function AuthDialog({
   const [error, setError] = useState("");
   const [popupBlocked, setPopupBlocked] = useState(false);
   const [isStandalonePwa, setIsStandalonePwa] = useState(false);
+  const [showDebug, setShowDebug] = useState(false);
+  const [debugLogs, setDebugLogs] = useState<string[]>([]);
+  const [debugCopied, setDebugCopied] = useState(false);
   const { user } = useRachaAuth();
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    setIsStandalonePwa(
+    const standalone =
       window.matchMedia?.("(display-mode: standalone)")?.matches ||
-        (window.navigator as { standalone?: boolean }).standalone === true,
-    );
+      (window.navigator as { standalone?: boolean }).standalone === true;
+    setIsStandalonePwa(standalone);
+    const refreshLogs = () => setDebugLogs(getAuthDebugLogs());
+    refreshLogs();
+    window.addEventListener("racha:auth-debug", refreshLogs);
+    return () => window.removeEventListener("racha:auth-debug", refreshLogs);
   }, []);
 
   useEffect(() => {
     if (!open) return;
     prewarmGoogleAuth();
+    pushAuthDebug("dialog:open", {
+      isOnline,
+      isStandalonePwa,
+      authDomain: resolvedAuthDomain,
+      host: typeof window !== "undefined" ? window.location.host : "",
+    });
     if (typeof window !== "undefined") {
       const blocked = window.sessionStorage.getItem(REDIRECT_STORAGE_BLOCKED_KEY);
       if (blocked) {
@@ -3098,7 +3114,7 @@ function AuthDialog({
         );
       }
     }
-  }, [open]);
+  }, [open, isOnline, isStandalonePwa]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -3127,6 +3143,10 @@ function AuthDialog({
       setError("Necesitas conexión la primera vez para iniciar sesión con Google.");
       return;
     }
+    pushAuthDebug("dialog:click-popup", {
+      isStandalonePwa,
+      authDomain: resolvedAuthDomain,
+    });
     // Launch popup immediately inside click call stack before scheduling React state transitions.
     const popupPromise = signInWithGoogle();
     setError("");
@@ -3137,6 +3157,10 @@ function AuthDialog({
       onOpenChange(false);
     } catch (err) {
       const code = (err as { code?: string })?.code ?? "";
+      pushAuthDebug("dialog:popup-catch", {
+        code,
+        message: err instanceof Error ? err.message : String(err),
+      });
       console.error("[Racha Auth popup]", { code, authDomain: resolvedAuthDomain }, err);
       if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") {
         setError("Se cerró la ventana de Google antes de completar el acceso.");
@@ -3167,12 +3191,17 @@ function AuthDialog({
       setError("Necesitas conexión la primera vez para iniciar sesión con Google.");
       return;
     }
+    pushAuthDebug("dialog:click-redirect", { authDomain: resolvedAuthDomain });
     setError("");
     setBusy(true);
     try {
       await signInWithGoogleRedirect();
     } catch (err) {
       const code = (err as { code?: string })?.code ?? "";
+      pushAuthDebug("dialog:redirect-catch", {
+        code,
+        message: err instanceof Error ? err.message : String(err),
+      });
       console.error("[Racha Auth redirect]", { code, authDomain: resolvedAuthDomain }, err);
       if (code === "auth/unauthorized-domain") {
         setError(
@@ -3182,6 +3211,18 @@ function AuthDialog({
         setError("No se pudo abrir la redirección con Google. Inténtalo nuevamente.");
       }
       setBusy(false);
+    }
+  }
+
+  async function handleCopyDebug() {
+    if (typeof navigator === "undefined" || !navigator.clipboard) return;
+    const text = debugLogs.join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      setDebugCopied(true);
+      window.setTimeout(() => setDebugCopied(false), 1800);
+    } catch {
+      // Ignore clipboard write restrictions.
     }
   }
 
@@ -3223,6 +3264,38 @@ function AuthDialog({
             <p role="alert" className="error-note">
               {error}
             </p>
+          )}
+          <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+            <button
+              type="button"
+              className="underline underline-offset-2 hover:text-foreground"
+              onClick={() => setShowDebug((v) => !v)}
+            >
+              {showDebug ? "Ocultar líneas de debug" : "Ver líneas de debug"}
+            </button>
+            {showDebug && debugLogs.length > 0 && (
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  className="underline underline-offset-2 hover:text-foreground"
+                  onClick={() => void handleCopyDebug()}
+                >
+                  {debugCopied ? "Copiado" : "Copiar debug"}
+                </button>
+                <button
+                  type="button"
+                  className="underline underline-offset-2 hover:text-foreground"
+                  onClick={() => clearAuthDebugLogs()}
+                >
+                  Limpiar
+                </button>
+              </div>
+            )}
+          </div>
+          {showDebug && (
+            <pre className="max-h-44 overflow-auto rounded-md border border-border bg-muted/40 p-2 font-mono text-[11px] leading-relaxed text-foreground whitespace-pre-wrap break-all">
+              {debugLogs.length > 0 ? debugLogs.join("\n") : "Sin eventos de debug todavía."}
+            </pre>
           )}
           <div className="quiet flex items-center gap-2 border-t border-border pt-3">
             <ShieldCheck size={14} className="shrink-0 text-primary" />

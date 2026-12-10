@@ -47,6 +47,48 @@ export interface FirestoreErrorInfo {
   };
 }
 
+export const PENDING_GOOGLE_REDIRECT_KEY = "racha_pending_google_redirect";
+export const REDIRECT_STORAGE_BLOCKED_KEY = "racha_redirect_storage_blocked";
+const AUTH_DEBUG_STORAGE_KEY = "racha_auth_debug_log";
+const AUTH_DEBUG_EVENT = "racha:auth-debug";
+
+export function pushAuthDebug(step: string, detail?: Record<string, unknown>) {
+  if (typeof window === "undefined") return;
+  const ts = new Date().toISOString().slice(11, 23);
+  const line = detail ? `[${ts}] ${step} ${JSON.stringify(detail)}` : `[${ts}] ${step}`;
+  console.info("[RachaAuthDebug]", step, detail ?? "");
+  try {
+    const raw = window.sessionStorage.getItem(AUTH_DEBUG_STORAGE_KEY);
+    const prev = raw ? (JSON.parse(raw) as string[]) : [];
+    const next = [...(Array.isArray(prev) ? prev : []), line].slice(-30);
+    window.sessionStorage.setItem(AUTH_DEBUG_STORAGE_KEY, JSON.stringify(next));
+    window.dispatchEvent(new CustomEvent(AUTH_DEBUG_EVENT));
+  } catch {
+    // Ignore storage quota / privacy mode errors.
+  }
+}
+
+export function getAuthDebugLogs(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.sessionStorage.getItem(AUTH_DEBUG_STORAGE_KEY);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function clearAuthDebugLogs() {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.removeItem(AUTH_DEBUG_STORAGE_KEY);
+    window.dispatchEvent(new CustomEvent(AUTH_DEBUG_EVENT));
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
 function readViteEnv(name: string): string | undefined {
   const raw = (import.meta.env as Record<string, unknown>)[name];
   return typeof raw === "string" && raw.trim() ? raw.trim() : undefined;
@@ -95,6 +137,15 @@ export const auth: Auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: "select_account" });
 
+if (typeof window !== "undefined") {
+  pushAuthDebug("firebase:init", {
+    projectId: resolvedConfig.projectId,
+    authDomain: resolvedConfig.authDomain,
+    origin: window.location.origin,
+    swControlled: Boolean(navigator.serviceWorker?.controller),
+  });
+}
+
 export function handleFirestoreError(
   error: unknown,
   operationType: OperationType,
@@ -142,9 +193,21 @@ export function prewarmGoogleAuth() {
   const internalAuth = auth as unknown as {
     _popupRedirectResolver?: { _initialize?: (authInstance: Auth) => Promise<unknown> };
   };
-  void internalAuth._popupRedirectResolver?._initialize?.(auth)?.catch(() => {
-    // Ignore prewarm failures; signInWithGoogle retries normally on click.
-  });
+  const hasResolver = Boolean(internalAuth._popupRedirectResolver?._initialize);
+  pushAuthDebug("prewarm:start", { hasResolver });
+  const initPromise = internalAuth._popupRedirectResolver?._initialize?.(auth);
+  if (initPromise) {
+    void initPromise
+      .then(() => {
+        pushAuthDebug("prewarm:ok");
+      })
+      .catch((err) => {
+        pushAuthDebug("prewarm:err", {
+          code: (err as { code?: string })?.code ?? "unknown",
+          message: err instanceof Error ? err.message : String(err),
+        });
+      });
+  }
 }
 
 type InternalResolver = {
@@ -170,6 +233,10 @@ function openPopupSynchronously(): Window | null {
   const top = Math.max(Math.round((window.screen.availHeight - height) / 2), 0);
   const features = `location=yes,resizable=yes,statusbar=yes,toolbar=no,scrollbars=yes,width=${width},height=${height},top=${top},left=${left}`;
   const win = nativeWindowOpen("", `racha_google_auth_${Date.now()}`, features);
+  pushAuthDebug("popup:sync-open", {
+    opened: Boolean(win),
+    closed: win ? win.closed : null,
+  });
   if (win) {
     try {
       win.document.title = "Conectando con Google · Racha";
@@ -228,6 +295,10 @@ class SyncPopupRedirectResolver {
   async _openPopup(a: unknown, p: unknown, t: unknown, e?: string) {
     const win = pendingPopupWindow;
     pendingPopupWindow = null;
+    pushAuthDebug("popup:resolver-open", {
+      hasWin: Boolean(win),
+      winClosed: win ? win.closed : null,
+    });
     if (!win || win.closed || typeof window === "undefined" || !nativeWindowOpen) {
       return this.base._openPopup(a, p, t, e);
     }
@@ -236,9 +307,17 @@ class SyncPopupRedirectResolver {
       const urlStr = typeof url === "string" ? url : (url?.toString() ?? "");
       if (urlStr.includes("/__/auth/handler") || urlStr.includes("/emulator/auth/handler")) {
         try {
+          const parsed = new URL(urlStr);
+          pushAuthDebug("popup:navigate", {
+            handlerHost: parsed.host,
+            authType: parsed.searchParams.get("authType"),
+          });
           win.location.replace(urlStr);
           return win;
-        } catch {
+        } catch (navErr) {
+          pushAuthDebug("popup:navigate-fallback", {
+            message: navErr instanceof Error ? navErr.message : String(navErr),
+          });
           return nativeWindowOpen(urlStr, target, features);
         }
       }
@@ -253,14 +332,12 @@ class SyncPopupRedirectResolver {
   }
 }
 
-export const PENDING_GOOGLE_REDIRECT_KEY = "racha_pending_google_redirect";
-export const REDIRECT_STORAGE_BLOCKED_KEY = "racha_redirect_storage_blocked";
-
 export function signInWithGoogle(): Promise<UserCredential> {
   // Open the popup synchronously inside the click call stack before Firebase runs any async
   // iframe/URL work, preventing Firefox from blocking window.open() as an async popup.
   const preOpened = openPopupSynchronously();
   if (!preOpened) {
+    pushAuthDebug("popup:fallback-default-resolver");
     return signInWithPopup(auth, googleProvider);
   }
   pendingPopupWindow = preOpened;
@@ -268,22 +345,35 @@ export function signInWithGoogle(): Promise<UserCredential> {
     auth,
     googleProvider,
     SyncPopupRedirectResolver as unknown as PopupRedirectResolver,
-  ).catch((err) => {
-    if (pendingPopupWindow === preOpened) {
-      pendingPopupWindow = null;
-    }
-    try {
-      if (!preOpened.closed) {
-        preOpened.close();
+  )
+    .then((cred) => {
+      pushAuthDebug("popup:success", { uid: cred.user.uid });
+      return cred;
+    })
+    .catch((err) => {
+      pushAuthDebug("popup:error", {
+        code: (err as { code?: string })?.code ?? "unknown",
+        message: err instanceof Error ? err.message : String(err),
+      });
+      if (pendingPopupWindow === preOpened) {
+        pendingPopupWindow = null;
       }
-    } catch {
-      // Ignore cross-origin close restrictions.
-    }
-    throw err;
-  });
+      try {
+        if (!preOpened.closed) {
+          preOpened.close();
+        }
+      } catch {
+        // Ignore cross-origin close restrictions.
+      }
+      throw err;
+    });
 }
 
 export async function signInWithGoogleRedirect() {
+  pushAuthDebug("redirect:start", {
+    authDomain: resolvedConfig.authDomain,
+    href: typeof window !== "undefined" ? window.location.href : "",
+  });
   if (typeof window !== "undefined") {
     try {
       window.sessionStorage.setItem(PENDING_GOOGLE_REDIRECT_KEY, String(Date.now()));

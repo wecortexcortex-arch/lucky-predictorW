@@ -16,6 +16,7 @@ import {
   consumeGoogleRedirectResult,
   PENDING_GOOGLE_REDIRECT_KEY,
   prewarmGoogleAuth,
+  pushAuthDebug,
   REDIRECT_STORAGE_BLOCKED_KEY,
 } from "@/lib/firebase/client";
 import { AuthContext } from "@/components/racha/auth-context";
@@ -146,23 +147,37 @@ function RootComponent() {
         if (typeof window === "undefined") return;
         const pendingAtRaw = window.sessionStorage.getItem(PENDING_GOOGLE_REDIRECT_KEY);
         window.sessionStorage.removeItem(PENDING_GOOGLE_REDIRECT_KEY);
+        const pendingAgeMs = pendingAtRaw ? Date.now() - Number(pendingAtRaw) : null;
+        pushAuthDebug("redirect:result", {
+          hasResult: Boolean(result?.user),
+          uid: result?.user?.uid ?? null,
+          pendingAgeMs,
+          currentUserUid: auth.currentUser?.uid ?? null,
+        });
         if (result?.user) {
           window.sessionStorage.removeItem(REDIRECT_STORAGE_BLOCKED_KEY);
           return;
         }
-        const pendingAt = pendingAtRaw ? Number(pendingAtRaw) : 0;
-        if (pendingAt && Date.now() - pendingAt < 5 * 60 * 1000 && !auth.currentUser) {
+        if (pendingAgeMs !== null && pendingAgeMs < 5 * 60 * 1000 && !auth.currentUser) {
           window.sessionStorage.setItem(REDIRECT_STORAGE_BLOCKED_KEY, "1");
           window.dispatchEvent(new CustomEvent("racha:redirect-storage-blocked"));
         }
       })
       .catch((err) => {
+        pushAuthDebug("redirect:result-err", {
+          code: (err as { code?: string })?.code ?? "unknown",
+          message: err instanceof Error ? err.message : String(err),
+        });
         console.error("[Racha Auth redirect]", err);
         if (typeof window !== "undefined") {
           window.sessionStorage.removeItem(PENDING_GOOGLE_REDIRECT_KEY);
         }
       });
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+      pushAuthDebug("auth:state", {
+        hasUser: Boolean(firebaseUser),
+        uid: firebaseUser?.uid ?? null,
+      });
       setUser(firebaseUser);
       setReady(true);
     });
