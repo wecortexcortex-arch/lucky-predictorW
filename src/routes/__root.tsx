@@ -35,6 +35,7 @@ function NotFoundComponent() {
         <div className="mt-6">
           <Link
             to="/"
+            activeProps={{ className: "" }}
             className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
           >
             Ir al resumen
@@ -127,7 +128,7 @@ function RootShell({ children }: { children: ReactNode }) {
       <head>
         <HeadContent />
       </head>
-      <body>
+      <body suppressHydrationWarning>
         {children}
         <Scripts />
       </body>
@@ -197,7 +198,8 @@ function RootComponent() {
       return;
     }
 
-    // Unregister any stale dev Service Worker so dev SSR HTML always matches live Vite modules.
+    // Unregister any stale dev Service Worker and wipe cached Workbox responses so dev SSR HTML
+    // always matches live Vite modules.
     if ("serviceWorker" in navigator) {
       void navigator.serviceWorker.getRegistrations().then((regs) => {
         for (const reg of regs) {
@@ -206,7 +208,11 @@ function RootComponent() {
       });
     }
     if ("caches" in window) {
-      void caches.delete("racha-pages-cache");
+      void caches.keys().then((keys) => {
+        for (const key of keys) {
+          void caches.delete(key);
+        }
+      });
     }
   }, []);
 

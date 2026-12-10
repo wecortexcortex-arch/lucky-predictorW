@@ -81,10 +81,15 @@ function isH3SwallowedErrorBody(body: string): boolean {
   }
 }
 
-function withPopupOpenerPolicy(response: Response): Response {
-  if (response.headers.has("cross-origin-opener-policy")) return response;
+function withRuntimeHeaders(response: Response): Response {
   const headers = new Headers(response.headers);
-  headers.set("cross-origin-opener-policy", "same-origin-allow-popups");
+  if (!headers.has("cross-origin-opener-policy")) {
+    headers.set("cross-origin-opener-policy", "same-origin-allow-popups");
+  }
+  const contentType = headers.get("content-type") ?? "";
+  if (contentType.includes("text/html") && !headers.has("cache-control")) {
+    headers.set("cache-control", "no-store, must-revalidate");
+  }
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
@@ -104,13 +109,14 @@ export default {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
       const normalized = await normalizeCatastrophicSsrResponse(response);
-      return withPopupOpenerPolicy(normalized);
+      return withRuntimeHeaders(normalized);
     } catch (error) {
       console.error(error);
       return new Response(renderErrorPage(), {
         status: 500,
         headers: {
           "content-type": "text/html; charset=utf-8",
+          "cache-control": "no-store, must-revalidate",
           "cross-origin-opener-policy": "same-origin-allow-popups",
         },
       });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -44,6 +44,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import {
   clearAuthDebugLogs,
+  createGoogleTabAuthSession,
   getAuthDebugLogs,
   prewarmGoogleAuth,
   pushAuthDebug,
@@ -51,7 +52,9 @@ import {
   resolvedAuthDomain,
   signInWithGoogle,
   signInWithGoogleRedirect,
+  signInWithGoogleTab,
   signOutFirebase,
+  type GoogleTabAuthSession,
 } from "@/lib/firebase/client";
 import {
   analyzePrediction,
@@ -1094,7 +1097,12 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
   return (
     <div className="racha-layout">
       <aside className="racha-sidebar" aria-label="Navegación principal">
-        <Link to="/" className="brand" activeProps={{ className: "" }}>
+        <Link
+          to="/"
+          activeOptions={{ exact: true }}
+          activeProps={{ className: "" }}
+          className="brand"
+        >
           <span className="brand-symbol">
             <Activity size={24} />
           </span>
@@ -1122,7 +1130,12 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
             <br />
             Funciona incluso sin conexión.
           </div>
-          <Link to="/perfil" className="nav-item">
+          <Link
+            to="/perfil"
+            activeOptions={{ exact: true }}
+            activeProps={{ className: "" }}
+            className={`nav-item ${view === "profile" ? "active" : ""}`}
+          >
             <Crown className={billingStatus.activePlan !== "free" ? "text-primary" : ""} />
             <span>
               {billingStatus.activePlan === "free"
@@ -1137,7 +1150,12 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
 
       <div className="min-w-0">
         <header className="topbar">
-          <Link to="/" className="brand mobile-brand" activeProps={{ className: "" }}>
+          <Link
+            to="/"
+            activeOptions={{ exact: true }}
+            activeProps={{ className: "" }}
+            className="brand mobile-brand"
+          >
             <span className="brand-symbol">
               <Activity size={20} />
             </span>
@@ -1155,7 +1173,12 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
             <PWAInstallButton />
             {user ? (
               <>
-                <Link to="/perfil" title={name} className="inline-flex min-h-[40px] items-center">
+                <Link
+                  to="/perfil"
+                  activeProps={{ className: "" }}
+                  title={name}
+                  className="inline-flex min-h-[40px] items-center"
+                >
                   {avatar ? (
                     <img src={avatar} alt={name} className="avatar" />
                   ) : (
@@ -1562,7 +1585,7 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
                   </p>
                 </div>
                 <Button asChild variant="outline" size="sm" className="min-h-[40px]">
-                  <Link to="/explorar">
+                  <Link to="/explorar" activeProps={{ className: "" }}>
                     Explorar con IA <ArrowRight />
                   </Link>
                 </Button>
@@ -1621,7 +1644,11 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
                   ))}
                 </div>
                 {view === "dashboard" && (
-                  <Link to="/historial" className="quiet flex items-center gap-1 py-1">
+                  <Link
+                    to="/historial"
+                    activeProps={{ className: "" }}
+                    className="quiet flex items-center gap-1 py-1"
+                  >
                     Ver historial completo <ArrowRight size={12} />
                   </Link>
                 )}
@@ -1995,6 +2022,7 @@ export function Workspace({ view = "dashboard" }: { view?: View }) {
                   )}
                   <Link
                     to="/perfil"
+                    activeProps={{ className: "" }}
                     className="llm-pill-status inline-flex items-center gap-1 hover:border-primary hover:text-foreground"
                   >
                     <KeyRound size={11} /> Configurar APIs en Mi perfil
@@ -3096,10 +3124,14 @@ function AuthDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [popupBlocked, setPopupBlocked] = useState(false);
+  const [redirectBlocked, setRedirectBlocked] = useState(false);
   const [isStandalonePwa, setIsStandalonePwa] = useState(false);
+  const [tabSession, setTabSession] = useState<GoogleTabAuthSession | null>(null);
+  const [waitingTabAuth, setWaitingTabAuth] = useState(false);
   const [showDebug, setShowDebug] = useState(false);
   const [debugLogs, setDebugLogs] = useState<string[]>([]);
   const [debugCopied, setDebugCopied] = useState(false);
+  const tabAttemptRef = useRef(0);
   const { user } = useRachaAuth();
 
   useEffect(() => {
@@ -3117,6 +3149,7 @@ function AuthDialog({
   useEffect(() => {
     if (!open) return;
     prewarmGoogleAuth();
+    setTabSession(createGoogleTabAuthSession());
     pushAuthDebug("dialog:open", {
       isOnline,
       isStandalonePwa,
@@ -3126,9 +3159,10 @@ function AuthDialog({
     if (typeof window !== "undefined") {
       const blocked = window.sessionStorage.getItem(REDIRECT_STORAGE_BLOCKED_KEY);
       if (blocked) {
+        setRedirectBlocked(true);
         setShowDebug(true);
         setError(
-          "El navegador bloqueó el almacenamiento de la redirección al volver de Google (cookies de terceros). Usa el botón «Continuar con Google» para abrir la ventana emergente directa.",
+          "El navegador bloqueó las cookies de terceros al volver de Google. Pulsa «Abrir Google en nueva pestaña» para iniciar sesión sin bloqueador ni cookies de terceros.",
         );
       }
     }
@@ -3137,9 +3171,11 @@ function AuthDialog({
   useEffect(() => {
     if (typeof window === "undefined") return;
     const onBlocked = () => {
+      setRedirectBlocked(true);
+      setTabSession((prev) => prev ?? createGoogleTabAuthSession());
       setShowDebug(true);
       setError(
-        "El navegador bloqueó el almacenamiento de la redirección al volver de Google (cookies de terceros). Usa «Continuar con Google» para abrir la ventana emergente directa.",
+        "El navegador bloqueó las cookies de terceros al volver de Google. Pulsa «Abrir Google en nueva pestaña» para iniciar sesión sin bloqueador ni cookies de terceros.",
       );
     };
     window.addEventListener("racha:redirect-storage-blocked", onBlocked);
@@ -3149,6 +3185,8 @@ function AuthDialog({
   useEffect(() => {
     if (user) {
       setPopupBlocked(false);
+      setRedirectBlocked(false);
+      setWaitingTabAuth(false);
       setError("");
       if (typeof window !== "undefined") {
         window.sessionStorage.removeItem(REDIRECT_STORAGE_BLOCKED_KEY);
@@ -3189,8 +3227,9 @@ function AuthDialog({
         code === "auth/operation-not-supported-in-this-environment"
       ) {
         setPopupBlocked(true);
+        setTabSession((prev) => prev ?? createGoogleTabAuthSession());
         setError(
-          "El navegador bloqueó la ventana emergente de Google. Usa el botón de acceso en esta misma pestaña.",
+          "El navegador bloqueó la ventana emergente. Usa «Abrir Google en nueva pestaña» (sin bloqueador de popups).",
         );
       } else if (code === "auth/network-request-failed") {
         setError("Sin conexión de red. Verifica tu internet e inténtalo nuevamente.");
@@ -3204,6 +3243,51 @@ function AuthDialog({
     } finally {
       setBusy(false);
     }
+  }
+
+  function handleGoogleTabClick(eventId: string) {
+    if (!isOnline) {
+      setError("Necesitas conexión la primera vez para iniciar sesión con Google.");
+      return;
+    }
+    const attemptId = ++tabAttemptRef.current;
+    pushAuthDebug("dialog:click-tab", { eventId, authDomain: resolvedAuthDomain });
+    setError("");
+    setWaitingTabAuth(true);
+    // Rotate the link eventId only after the browser dispatches navigation on the clicked <a>.
+    if (typeof window !== "undefined") {
+      window.setTimeout(() => {
+        setTabSession(createGoogleTabAuthSession());
+      }, 150);
+    }
+    void signInWithGoogleTab(eventId)
+      .then(() => {
+        if (tabAttemptRef.current !== attemptId) return;
+        setWaitingTabAuth(false);
+        onOpenChange(false);
+      })
+      .catch((err) => {
+        if (tabAttemptRef.current !== attemptId) return;
+        setWaitingTabAuth(false);
+        const code = (err as { code?: string })?.code ?? "";
+        if (code === "auth/cancelled-popup-request") return;
+        setShowDebug(true);
+        pushAuthDebug("dialog:tab-catch", {
+          code,
+          message: err instanceof Error ? err.message : String(err),
+        });
+        if (code === "auth/unauthorized-domain") {
+          setError(
+            `Este dominio (${typeof window !== "undefined" ? window.location.hostname : ""}) no está autorizado en Firebase Authentication.`,
+          );
+        } else if (code === "auth/network-request-failed") {
+          setError("Sin conexión de red. Verifica tu internet e inténtalo nuevamente.");
+        } else {
+          setError(
+            "No se pudo completar el acceso desde la nueva pestaña. Verifica las líneas de debug o vuelve a intentarlo.",
+          );
+        }
+      });
   }
 
   async function handleGoogleRedirectLogin() {
@@ -3246,6 +3330,8 @@ function AuthDialog({
     }
   }
 
+  const showFallbackOptions = popupBlocked || redirectBlocked || isStandalonePwa;
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="dialog-limit">
@@ -3264,7 +3350,32 @@ function AuthDialog({
             <GoogleMark />
             {busy ? "Conectando con Google…" : "Continuar con Google"}
           </Button>
-          {(popupBlocked || isStandalonePwa) && (
+          {showFallbackOptions && tabSession && isOnline && (
+            <Button asChild className="min-h-[46px]">
+              <a
+                href={tabSession.url}
+                target="_blank"
+                rel="opener"
+                onClick={() => handleGoogleTabClick(tabSession.eventId)}
+              >
+                <ExternalLink size={16} />
+                Abrir Google en nueva pestaña (sin bloqueador)
+              </a>
+            </Button>
+          )}
+          {waitingTabAuth && (
+            <p
+              role="status"
+              className="flex items-center gap-2 rounded-md border border-primary/30 bg-primary/10 px-3 py-2 text-xs text-foreground"
+            >
+              <LoaderCircle size={14} className="shrink-0 animate-spin text-primary" />
+              <span>
+                Completa el acceso en la nueva pestaña de Google; esta pantalla iniciará sesión
+                automáticamente.
+              </span>
+            </p>
+          )}
+          {showFallbackOptions && (
             <Button
               type="button"
               variant="secondary"
@@ -3272,7 +3383,7 @@ function AuthDialog({
               disabled={busy || !isOnline}
               onClick={() => void handleGoogleRedirectLogin()}
             >
-              Abrir Google en esta misma pestaña (sin popup)
+              Redirección en esta misma pestaña (alternativa)
             </Button>
           )}
           {!isOnline && (

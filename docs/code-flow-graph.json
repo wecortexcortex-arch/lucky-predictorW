@@ -234,8 +234,8 @@
       "id": "src/components/racha/workspace.tsx",
       "label": "workspace.tsx",
       "layer": "components",
-      "lines": 3326,
-      "role": "Interfaz principal de Racha (hidratación SSR-safe): dashboard ROI/Yield, auditoría de tipsters y estrategias, historial con cuotas/unidades, OCR Vision de tickets, explorador Parallel multi-LLM, pasarela Stripe y panel de depuración Auth en vivo.",
+      "lines": 3399,
+      "role": "Interfaz principal de Racha (hidratación SSR-safe): dashboard ROI/Yield, auditoría de tipsters y estrategias, historial con cuotas/unidades, OCR Vision de tickets, explorador Parallel multi-LLM, pasarela Stripe y AuthDialog con respaldo nativo en nueva pestaña (rel='opener').",
       "functions": [
         {
           "name": "compressTicketImageToBase64(file)",
@@ -291,7 +291,7 @@
         },
         {
           "name": "Metric() / Evolution() / AuthDialog()",
-          "desc": "Subcomponentes de KPIs, gráfica SVG de precisión acumulada y modal Google (popup + redirect same-origin)."
+          "desc": "Subcomponentes de KPIs, gráfica SVG de precisión acumulada y modal Google (popup síncrono, nueva pestaña <a rel='opener'> sin bloqueador y redirect)."
         }
       ],
       "artifacts": {
@@ -1386,8 +1386,8 @@
       "id": "src/lib/firebase/client.ts",
       "label": "client.ts",
       "layer": "firebase",
-      "lines": 423,
-      "role": "Inicializa Firebase App dinámicamente (VITE_FIREBASE_* sobre firebase-applet-config.json), Firebase Auth (popup síncrono + SyncPopupRedirectResolver instrumentado + prewarm), traza persistente [RachaAuthDebug:history] y Firestore con caché IndexedDB.",
+      "lines": 579,
+      "role": "Inicializa Firebase App dinámicamente (VITE_FIREBASE_* sobre firebase-applet-config.json), Firebase Auth (popup/tab síncrono + enlace nativo <a rel='opener'> con TabPopupRedirectResolver + prewarm), traza [RachaAuthDebug:history] y Firestore.",
       "functions": [
         {
           "name": "pushAuthDebug / getAuthDebugLogs / clearAuthDebugLogs",
@@ -1398,8 +1398,8 @@
           "desc": "Resuelve dinámicamente apiKey, authDomain, projectId y firestoreDatabaseId desde VITE_FIREBASE_* con fallback a firebase-applet-config.json."
         },
         {
-          "name": "prewarmGoogleAuth() / SyncPopupRedirectResolver",
-          "desc": "Preinicializa /__/auth/iframe, instrumenta _initialize/_originValidation/_isIframeWebStorageSupported y abre el popup síncronamente al clic."
+          "name": "prewarmGoogleAuth() / SyncPopupRedirectResolver / TabPopupRedirectResolver",
+          "desc": "Preinicializa /__/auth/iframe, abre popup o pestaña síncronamente y vincula un eventId fijo para enlaces nativos <a target='_blank' rel='opener'> sin window.open ni cookies de terceros."
         },
         {
           "name": "handleFirestoreError(error, operationType, path)",
@@ -1410,8 +1410,8 @@
           "desc": "Verifica conectividad inicial con Firestore al arrancar en navegador."
         },
         {
-          "name": "signInWithGoogle() / signInWithGoogleRedirect()",
-          "desc": "Inicia acceso Google por popup síncrono o redirección con detección de cookies de terceros bloqueadas."
+          "name": "createGoogleTabAuthSession() / signInWithGoogleTab() / signInWithGoogle() / signInWithGoogleRedirect()",
+          "desc": "Ofrece inicio de sesión Google por popup síncrono, nueva pestaña nativa sin bloqueador de popups o redirección con detección de cookies bloqueadas."
         },
         {
           "name": "signOutFirebase()",

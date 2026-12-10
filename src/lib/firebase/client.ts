@@ -1,4 +1,4 @@
-import { getApp, getApps, initializeApp, type FirebaseApp } from "firebase/app";
+import { getApp, getApps, initializeApp, SDK_VERSION, type FirebaseApp } from "firebase/app";
 import {
   getAuth,
   getRedirectResult,
@@ -242,6 +242,7 @@ type InternalResolver = {
 };
 
 let pendingPopupWindow: Window | null = null;
+let pendingTabEventId: string | null = null;
 const nativeWindowOpen = typeof window !== "undefined" ? window.open.bind(window) : undefined;
 
 function openPopupSynchronously(): Window | null {
@@ -251,12 +252,22 @@ function openPopupSynchronously(): Window | null {
   const left = Math.max(Math.round((window.screen.availWidth - width) / 2), 0);
   const top = Math.max(Math.round((window.screen.availHeight - height) / 2), 0);
   const features = `location=yes,resizable=yes,statusbar=yes,toolbar=no,scrollbars=yes,width=${width},height=${height},top=${top},left=${left}`;
-  const win = nativeWindowOpen("about:blank", `racha_google_auth_${Date.now()}`, features);
+  let win = nativeWindowOpen("about:blank", `racha_google_auth_${Date.now()}`, features);
   pushAuthDebug("popup:sync-open", {
+    mode: "popup",
     opened: Boolean(win),
     closed: win ? win.closed : null,
     isSecureContext: window.isSecureContext,
   });
+  if (!win) {
+    // Some browsers/blockers block sized popup windows but allow a regular new tab.
+    win = nativeWindowOpen("about:blank", "_blank");
+    pushAuthDebug("popup:sync-open-tab", {
+      mode: "tab",
+      opened: Boolean(win),
+      closed: win ? win.closed : null,
+    });
+  }
   if (win) {
     try {
       win.document.title = "Conectando con Google · Racha";
@@ -267,6 +278,46 @@ function openPopupSynchronously(): Window | null {
     }
   }
   return win;
+}
+
+function generateFirebaseEventId(): string {
+  let digits = "";
+  for (let i = 0; i < 10; i++) {
+    digits += Math.floor(Math.random() * 10);
+  }
+  return digits;
+}
+
+export interface GoogleTabAuthSession {
+  eventId: string;
+  url: string;
+}
+
+export function createGoogleTabAuthSession(): GoogleTabAuthSession {
+  const eventId = generateFirebaseEventId();
+  const redirectUrl = typeof window !== "undefined" ? window.location.href : "https://localhost/";
+  const customParameters = googleProvider.getCustomParameters();
+  const params: Record<string, string> = {
+    apiKey: resolvedConfig.apiKey,
+    appName: auth.name,
+    authType: "signInViaPopup",
+    redirectUrl,
+    v: SDK_VERSION,
+    eventId,
+    providerId: googleProvider.providerId,
+    ...(Object.keys(customParameters).length > 0
+      ? { customParameters: JSON.stringify(customParameters) }
+      : {}),
+    ...(auth.languageCode ? { languageCode: auth.languageCode } : {}),
+    ...(auth.tenantId ? { tid: auth.tenantId } : {}),
+  };
+  const query = Object.entries(params)
+    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+    .join("&");
+  return {
+    eventId,
+    url: `https://${resolvedConfig.authDomain}/__/auth/handler?${query}`,
+  };
 }
 
 class SyncPopupRedirectResolver {
@@ -374,6 +425,88 @@ class SyncPopupRedirectResolver {
   }
 }
 
+class TabPopupRedirectResolver {
+  private readonly base: InternalResolver;
+
+  constructor() {
+    const internalAuth = auth as unknown as { _popupRedirectResolver?: InternalResolver };
+    if (!internalAuth._popupRedirectResolver) {
+      throw new Error("Firebase popup resolver not initialized.");
+    }
+    this.base = internalAuth._popupRedirectResolver;
+  }
+
+  get _shouldInitProactively() {
+    return this.base._shouldInitProactively;
+  }
+
+  get _redirectPersistence() {
+    return this.base._redirectPersistence;
+  }
+
+  get _completeRedirectFn() {
+    return this.base._completeRedirectFn;
+  }
+
+  get _overrideRedirectResult() {
+    return this.base._overrideRedirectResult;
+  }
+
+  async _initialize(a: unknown) {
+    try {
+      const res = await this.base._initialize(a);
+      pushAuthDebug("tab:resolver-init-ok");
+      return res;
+    } catch (err) {
+      pushAuthDebug("tab:resolver-init-err", {
+        code: (err as { code?: string })?.code ?? "unknown",
+        message: err instanceof Error ? err.message : String(err),
+      });
+      throw err;
+    }
+  }
+
+  async _originValidation(a: unknown) {
+    try {
+      await this.base._originValidation(a);
+      pushAuthDebug("tab:origin-valid-ok");
+    } catch (err) {
+      pushAuthDebug("tab:origin-valid-err", {
+        code: (err as { code?: string })?.code ?? "unknown",
+        message: err instanceof Error ? err.message : String(err),
+      });
+      throw err;
+    }
+  }
+
+  _isIframeWebStorageSupported(a: unknown, cb: (support: boolean) => unknown) {
+    return this.base._isIframeWebStorageSupported(a, (support) => {
+      pushAuthDebug("tab:iframe-storage", { support });
+      return cb(support);
+    });
+  }
+
+  _openRedirect(a: unknown, p: unknown, t: unknown, e?: string) {
+    return this.base._openRedirect(a, p, t, e);
+  }
+
+  async _openPopup(_a: unknown, _p: unknown, _t: unknown, fallbackEventId?: string) {
+    const fixedEventId = pendingTabEventId ?? fallbackEventId ?? generateFirebaseEventId();
+    pendingTabEventId = null;
+    pushAuthDebug("tab:resolver-listen", { eventId: fixedEventId });
+    return {
+      window: null,
+      close() {},
+      get associatedEvent() {
+        return fixedEventId;
+      },
+      set associatedEvent(_ignored: string | null) {
+        // Preserve the pre-generated eventId already embedded in the native <a target="_blank"> URL.
+      },
+    };
+  }
+}
+
 export function signInWithGoogle(): Promise<UserCredential> {
   // Open the popup synchronously inside the click call stack before Firebase runs any async
   // iframe/URL work, preventing Firefox from blocking window.open() as an async popup.
@@ -406,6 +539,30 @@ export function signInWithGoogle(): Promise<UserCredential> {
         }
       } catch {
         // Ignore cross-origin close restrictions.
+      }
+      throw err;
+    });
+}
+
+export function signInWithGoogleTab(eventId: string): Promise<UserCredential> {
+  pushAuthDebug("tab:start", { eventId, authDomain: resolvedConfig.authDomain });
+  pendingTabEventId = eventId;
+  return signInWithPopup(
+    auth,
+    googleProvider,
+    TabPopupRedirectResolver as unknown as PopupRedirectResolver,
+  )
+    .then((cred) => {
+      pushAuthDebug("tab:success", { uid: cred.user.uid });
+      return cred;
+    })
+    .catch((err) => {
+      pushAuthDebug("tab:error", {
+        code: (err as { code?: string })?.code ?? "unknown",
+        message: err instanceof Error ? err.message : String(err),
+      });
+      if (pendingTabEventId === eventId) {
+        pendingTabEventId = null;
       }
       throw err;
     });
