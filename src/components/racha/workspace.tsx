@@ -44,6 +44,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import {
   prewarmGoogleAuth,
+  REDIRECT_STORAGE_BLOCKED_KEY,
   resolvedAuthDomain,
   signInWithGoogle,
   signInWithGoogleRedirect,
@@ -3087,15 +3088,36 @@ function AuthDialog({
   }, []);
 
   useEffect(() => {
-    if (open) {
-      prewarmGoogleAuth();
+    if (!open) return;
+    prewarmGoogleAuth();
+    if (typeof window !== "undefined") {
+      const blocked = window.sessionStorage.getItem(REDIRECT_STORAGE_BLOCKED_KEY);
+      if (blocked) {
+        setError(
+          "El navegador bloqueó el almacenamiento de la redirección al volver de Google (cookies de terceros). Usa el botón «Continuar con Google» para abrir la ventana emergente directa.",
+        );
+      }
     }
   }, [open]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onBlocked = () => {
+      setError(
+        "El navegador bloqueó el almacenamiento de la redirección al volver de Google (cookies de terceros). Usa «Continuar con Google» para abrir la ventana emergente directa.",
+      );
+    };
+    window.addEventListener("racha:redirect-storage-blocked", onBlocked);
+    return () => window.removeEventListener("racha:redirect-storage-blocked", onBlocked);
+  }, []);
 
   useEffect(() => {
     if (user) {
       setPopupBlocked(false);
       setError("");
+      if (typeof window !== "undefined") {
+        window.sessionStorage.removeItem(REDIRECT_STORAGE_BLOCKED_KEY);
+      }
       onOpenChange(false);
     }
   }, [user, onOpenChange]);

@@ -1753,8 +1753,8 @@
             "id": "src/lib/firebase/auth-middleware.ts",
             "label": "auth-middleware.ts",
             "layer": "firebase",
-            "lines": 48,
-            "role": "Middleware servidor que verifica el ID Token de Firebase contra Google Identity Toolkit (accounts:lookup) antes de ejecutar IA o búsquedas.",
+            "lines": 58,
+            "role": "Middleware servidor que verifica el ID Token de Firebase contra Google Identity Toolkit (accounts:lookup con VITE_FIREBASE_API_KEY dinámico) antes de ejecutar IA o pagos.",
             "functions": [
               {
                 "name": "requireFirebaseAuth",
@@ -1773,16 +1773,16 @@
             "id": "src/lib/firebase/client.ts",
             "label": "client.ts",
             "layer": "firebase",
-            "lines": 139,
-            "role": "Inicializa Firebase App (authDomain por defecto de Firebase o VITE_FIREBASE_AUTH_DOMAIN), Firebase Auth (prewarm iframe) y Firestore con caché IndexedDB.",
+            "lines": 259,
+            "role": "Inicializa Firebase App dinámicamente (VITE_FIREBASE_* sobre firebase-applet-config.json), Firebase Auth (popup síncrono + prewarm) y Firestore con caché IndexedDB.",
             "functions": [
               {
                 "name": "resolveFirebaseConfig()",
-                "desc": "Mantiene authDomain de firebase-applet-config.json (evita redirect_uri_mismatch) y permite override explícito con VITE_FIREBASE_AUTH_DOMAIN."
+                "desc": "Resuelve dinámicamente apiKey, authDomain, projectId y firestoreDatabaseId desde VITE_FIREBASE_* con fallback a firebase-applet-config.json."
               },
               {
-                "name": "prewarmGoogleAuth()",
-                "desc": "Preinicializa gapi + /__/auth/iframe antes del clic para evitar auth/popup-blocked en Firefox desktop."
+                "name": "prewarmGoogleAuth() / SyncPopupRedirectResolver",
+                "desc": "Preinicializa /__/auth/iframe y abre la ventana emergente síncronamente al clic para evitar auth/popup-blocked en Firefox."
               },
               {
                 "name": "handleFirestoreError(error, operationType, path)",
@@ -1794,7 +1794,7 @@
               },
               {
                 "name": "signInWithGoogle() / signInWithGoogleRedirect()",
-                "desc": "Inicia acceso Google por popup o redirección same-origin y consume resultado al volver."
+                "desc": "Inicia acceso Google por popup síncrono o redirección con detección de cookies de terceros bloqueadas."
               },
               {
                 "name": "signOutFirebase()",

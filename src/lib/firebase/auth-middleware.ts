@@ -17,9 +17,10 @@ export const requireFirebaseAuth = createMiddleware({ type: "function" }).server
     }
 
     let verifyRes: Response;
+    const firebaseApiKey = process.env["VITE_FIREBASE_API_KEY"]?.trim() || firebaseConfig.apiKey;
     try {
       verifyRes = await fetch(
-        `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(firebaseConfig.apiKey)}`,
+        `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(firebaseApiKey)}`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
