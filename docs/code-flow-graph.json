@@ -42,9 +42,7 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "drizzle-kit"
-      ],
+      "externalImports": ["drizzle-kit"],
       "imports": [],
       "importedBy": []
     },
@@ -84,10 +82,7 @@
       },
       "externalImports": [],
       "imports": [],
-      "importedBy": [
-        "src/lib/firebase/auth-middleware.ts",
-        "src/lib/firebase/client.ts"
-      ]
+      "importedBy": ["src/lib/firebase/auth-middleware.ts", "src/lib/firebase/client.ts"]
     },
     {
       "id": "firebase-blueprint.json",
@@ -175,15 +170,9 @@
         "generates": false,
         "summary": "Ninguna función genera artefactos."
       },
-      "externalImports": [
-        "react",
-        "firebase/auth"
-      ],
+      "externalImports": ["react", "firebase/auth"],
       "imports": [],
-      "importedBy": [
-        "src/components/racha/workspace.tsx",
-        "src/routes/__root.tsx"
-      ]
+      "importedBy": ["src/components/racha/workspace.tsx", "src/routes/__root.tsx"]
     },
     {
       "id": "src/components/racha/google-mark.tsx",
@@ -203,9 +192,7 @@
       },
       "externalImports": [],
       "imports": [],
-      "importedBy": [
-        "src/components/racha/workspace.tsx"
-      ]
+      "importedBy": ["src/components/racha/workspace.tsx"]
     },
     {
       "id": "src/components/racha/pwa-controls.tsx",
@@ -235,17 +222,9 @@
         "generates": false,
         "summary": "Ninguna función genera artefactos (solo gestiona eventos de instalación PWA y conectividad)."
       },
-      "externalImports": [
-        "react",
-        "lucide-react"
-      ],
-      "imports": [
-        "src/components/ui/button.tsx",
-        "src/components/ui/dialog.tsx"
-      ],
-      "importedBy": [
-        "src/components/racha/workspace.tsx"
-      ]
+      "externalImports": ["react", "lucide-react"],
+      "imports": ["src/components/ui/button.tsx", "src/components/ui/dialog.tsx"],
+      "importedBy": ["src/components/racha/workspace.tsx"]
     },
     {
       "id": "src/components/racha/workspace.tsx",
@@ -355,14 +334,8 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "react",
-        "@radix-ui/react-accordion",
-        "lucide-react"
-      ],
-      "imports": [
-        "src/lib/utils.ts"
-      ],
+      "externalImports": ["react", "@radix-ui/react-accordion", "lucide-react"],
+      "imports": ["src/lib/utils.ts"],
       "importedBy": []
     },
     {
@@ -385,14 +358,8 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "react",
-        "@radix-ui/react-alert-dialog"
-      ],
-      "imports": [
-        "src/lib/utils.ts",
-        "src/components/ui/button.tsx"
-      ],
+      "externalImports": ["react", "@radix-ui/react-alert-dialog"],
+      "imports": ["src/lib/utils.ts", "src/components/ui/button.tsx"],
       "importedBy": []
     },
     {
@@ -411,13 +378,8 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "react",
-        "class-variance-authority"
-      ],
-      "imports": [
-        "src/lib/utils.ts"
-      ],
+      "externalImports": ["react", "class-variance-authority"],
+      "imports": ["src/lib/utils.ts"],
       "importedBy": []
     },
     {
@@ -431,9 +393,7 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "@radix-ui/react-aspect-ratio"
-      ],
+      "externalImports": ["@radix-ui/react-aspect-ratio"],
       "imports": [],
       "importedBy": []
     },
@@ -448,13 +408,8 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "react",
-        "@radix-ui/react-avatar"
-      ],
-      "imports": [
-        "src/lib/utils.ts"
-      ],
+      "externalImports": ["react", "@radix-ui/react-avatar"],
+      "imports": ["src/lib/utils.ts"],
       "importedBy": []
     },
     {
@@ -477,13 +432,8 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "react",
-        "class-variance-authority"
-      ],
-      "imports": [
-        "src/lib/utils.ts"
-      ],
+      "externalImports": ["react", "class-variance-authority"],
+      "imports": ["src/lib/utils.ts"],
       "importedBy": []
     },
     {
@@ -506,14 +456,8 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "react",
-        "@radix-ui/react-slot",
-        "lucide-react"
-      ],
-      "imports": [
-        "src/lib/utils.ts"
-      ],
+      "externalImports": ["react", "@radix-ui/react-slot", "lucide-react"],
+      "imports": ["src/lib/utils.ts"],
       "importedBy": []
     },
     {
@@ -532,14 +476,8 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "react",
-        "@radix-ui/react-slot",
-        "class-variance-authority"
-      ],
-      "imports": [
-        "src/lib/utils.ts"
-      ],
+      "externalImports": ["react", "@radix-ui/react-slot", "class-variance-authority"],
+      "imports": ["src/lib/utils.ts"],
       "importedBy": [
         "src/components/racha/pwa-controls.tsx",
         "src/components/racha/workspace.tsx",
@@ -570,15 +508,8 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "react",
-        "lucide-react",
-        "react-day-picker"
-      ],
-      "imports": [
-        "src/lib/utils.ts",
-        "src/components/ui/button.tsx"
-      ],
+      "externalImports": ["react", "lucide-react", "react-day-picker"],
+      "imports": ["src/lib/utils.ts", "src/components/ui/button.tsx"],
       "importedBy": []
     },
     {
@@ -592,12 +523,8 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "react"
-      ],
-      "imports": [
-        "src/lib/utils.ts"
-      ],
+      "externalImports": ["react"],
+      "imports": ["src/lib/utils.ts"],
       "importedBy": []
     },
     {
@@ -616,15 +543,8 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "react",
-        "embla-carousel-react",
-        "lucide-react"
-      ],
-      "imports": [
-        "src/lib/utils.ts",
-        "src/components/ui/button.tsx"
-      ],
+      "externalImports": ["react", "embla-carousel-react", "lucide-react"],
+      "imports": ["src/lib/utils.ts", "src/components/ui/button.tsx"],
       "importedBy": []
     },
     {
@@ -651,13 +571,8 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "react",
-        "recharts"
-      ],
-      "imports": [
-        "src/lib/utils.ts"
-      ],
+      "externalImports": ["react", "recharts"],
+      "imports": ["src/lib/utils.ts"],
       "importedBy": []
     },
     {
@@ -671,14 +586,8 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "react",
-        "@radix-ui/react-checkbox",
-        "lucide-react"
-      ],
-      "imports": [
-        "src/lib/utils.ts"
-      ],
+      "externalImports": ["react", "@radix-ui/react-checkbox", "lucide-react"],
+      "imports": ["src/lib/utils.ts"],
       "importedBy": []
     },
     {
@@ -692,9 +601,7 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "@radix-ui/react-collapsible"
-      ],
+      "externalImports": ["@radix-ui/react-collapsible"],
       "imports": [],
       "importedBy": []
     },
@@ -718,16 +625,8 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "react",
-        "@radix-ui/react-dialog",
-        "cmdk",
-        "lucide-react"
-      ],
-      "imports": [
-        "src/lib/utils.ts",
-        "src/components/ui/dialog.tsx"
-      ],
+      "externalImports": ["react", "@radix-ui/react-dialog", "cmdk", "lucide-react"],
+      "imports": ["src/lib/utils.ts", "src/components/ui/dialog.tsx"],
       "importedBy": []
     },
     {
@@ -746,14 +645,8 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "react",
-        "@radix-ui/react-context-menu",
-        "lucide-react"
-      ],
-      "imports": [
-        "src/lib/utils.ts"
-      ],
+      "externalImports": ["react", "@radix-ui/react-context-menu", "lucide-react"],
+      "imports": ["src/lib/utils.ts"],
       "importedBy": []
     },
     {
@@ -776,14 +669,8 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "react",
-        "@radix-ui/react-dialog",
-        "lucide-react"
-      ],
-      "imports": [
-        "src/lib/utils.ts"
-      ],
+      "externalImports": ["react", "@radix-ui/react-dialog", "lucide-react"],
+      "imports": ["src/lib/utils.ts"],
       "importedBy": [
         "src/components/racha/pwa-controls.tsx",
         "src/components/racha/workspace.tsx",
@@ -814,13 +701,8 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "react",
-        "vaul"
-      ],
-      "imports": [
-        "src/lib/utils.ts"
-      ],
+      "externalImports": ["react", "vaul"],
+      "imports": ["src/lib/utils.ts"],
       "importedBy": []
     },
     {
@@ -839,14 +721,8 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "react",
-        "@radix-ui/react-dropdown-menu",
-        "lucide-react"
-      ],
-      "imports": [
-        "src/lib/utils.ts"
-      ],
+      "externalImports": ["react", "@radix-ui/react-dropdown-menu", "lucide-react"],
+      "imports": ["src/lib/utils.ts"],
       "importedBy": []
     },
     {
@@ -875,10 +751,7 @@
         "@radix-ui/react-slot",
         "react-hook-form"
       ],
-      "imports": [
-        "src/lib/utils.ts",
-        "src/components/ui/label.tsx"
-      ],
+      "imports": ["src/lib/utils.ts", "src/components/ui/label.tsx"],
       "importedBy": []
     },
     {
@@ -892,13 +765,8 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "react",
-        "@radix-ui/react-hover-card"
-      ],
-      "imports": [
-        "src/lib/utils.ts"
-      ],
+      "externalImports": ["react", "@radix-ui/react-hover-card"],
+      "imports": ["src/lib/utils.ts"],
       "importedBy": []
     },
     {
@@ -912,14 +780,8 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "react",
-        "input-otp",
-        "lucide-react"
-      ],
-      "imports": [
-        "src/lib/utils.ts"
-      ],
+      "externalImports": ["react", "input-otp", "lucide-react"],
+      "imports": ["src/lib/utils.ts"],
       "importedBy": []
     },
     {
@@ -933,15 +795,9 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "react"
-      ],
-      "imports": [
-        "src/lib/utils.ts"
-      ],
-      "importedBy": [
-        "src/components/ui/sidebar.tsx"
-      ]
+      "externalImports": ["react"],
+      "imports": ["src/lib/utils.ts"],
+      "importedBy": ["src/components/ui/sidebar.tsx"]
     },
     {
       "id": "src/components/ui/label.tsx",
@@ -959,17 +815,9 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "react",
-        "@radix-ui/react-label",
-        "class-variance-authority"
-      ],
-      "imports": [
-        "src/lib/utils.ts"
-      ],
-      "importedBy": [
-        "src/components/ui/form.tsx"
-      ]
+      "externalImports": ["react", "@radix-ui/react-label", "class-variance-authority"],
+      "imports": ["src/lib/utils.ts"],
+      "importedBy": ["src/components/ui/form.tsx"]
     },
     {
       "id": "src/components/ui/menubar.tsx",
@@ -1007,14 +855,8 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "react",
-        "@radix-ui/react-menubar",
-        "lucide-react"
-      ],
-      "imports": [
-        "src/lib/utils.ts"
-      ],
+      "externalImports": ["react", "@radix-ui/react-menubar", "lucide-react"],
+      "imports": ["src/lib/utils.ts"],
       "importedBy": []
     },
     {
@@ -1039,9 +881,7 @@
         "class-variance-authority",
         "lucide-react"
       ],
-      "imports": [
-        "src/lib/utils.ts"
-      ],
+      "imports": ["src/lib/utils.ts"],
       "importedBy": []
     },
     {
@@ -1076,14 +916,8 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "react",
-        "lucide-react"
-      ],
-      "imports": [
-        "src/lib/utils.ts",
-        "src/components/ui/button.tsx"
-      ],
+      "externalImports": ["react", "lucide-react"],
+      "imports": ["src/lib/utils.ts", "src/components/ui/button.tsx"],
       "importedBy": []
     },
     {
@@ -1097,13 +931,8 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "react",
-        "@radix-ui/react-popover"
-      ],
-      "imports": [
-        "src/lib/utils.ts"
-      ],
+      "externalImports": ["react", "@radix-ui/react-popover"],
+      "imports": ["src/lib/utils.ts"],
       "importedBy": []
     },
     {
@@ -1117,13 +946,8 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "react",
-        "@radix-ui/react-progress"
-      ],
-      "imports": [
-        "src/lib/utils.ts"
-      ],
+      "externalImports": ["react", "@radix-ui/react-progress"],
+      "imports": ["src/lib/utils.ts"],
       "importedBy": []
     },
     {
@@ -1137,14 +961,8 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "react",
-        "@radix-ui/react-radio-group",
-        "lucide-react"
-      ],
-      "imports": [
-        "src/lib/utils.ts"
-      ],
+      "externalImports": ["react", "@radix-ui/react-radio-group", "lucide-react"],
+      "imports": ["src/lib/utils.ts"],
       "importedBy": []
     },
     {
@@ -1167,13 +985,8 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "lucide-react",
-        "react-resizable-panels"
-      ],
-      "imports": [
-        "src/lib/utils.ts"
-      ],
+      "externalImports": ["lucide-react", "react-resizable-panels"],
+      "imports": ["src/lib/utils.ts"],
       "importedBy": []
     },
     {
@@ -1187,13 +1000,8 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "react",
-        "@radix-ui/react-scroll-area"
-      ],
-      "imports": [
-        "src/lib/utils.ts"
-      ],
+      "externalImports": ["react", "@radix-ui/react-scroll-area"],
+      "imports": ["src/lib/utils.ts"],
       "importedBy": []
     },
     {
@@ -1207,14 +1015,8 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "react",
-        "@radix-ui/react-select",
-        "lucide-react"
-      ],
-      "imports": [
-        "src/lib/utils.ts"
-      ],
+      "externalImports": ["react", "@radix-ui/react-select", "lucide-react"],
+      "imports": ["src/lib/utils.ts"],
       "importedBy": []
     },
     {
@@ -1228,16 +1030,9 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "react",
-        "@radix-ui/react-separator"
-      ],
-      "imports": [
-        "src/lib/utils.ts"
-      ],
-      "importedBy": [
-        "src/components/ui/sidebar.tsx"
-      ]
+      "externalImports": ["react", "@radix-ui/react-separator"],
+      "imports": ["src/lib/utils.ts"],
+      "importedBy": ["src/components/ui/sidebar.tsx"]
     },
     {
       "id": "src/components/ui/sheet.tsx",
@@ -1269,12 +1064,8 @@
         "class-variance-authority",
         "lucide-react"
       ],
-      "imports": [
-        "src/lib/utils.ts"
-      ],
-      "importedBy": [
-        "src/components/ui/sidebar.tsx"
-      ]
+      "imports": ["src/lib/utils.ts"],
+      "importedBy": ["src/components/ui/sidebar.tsx"]
     },
     {
       "id": "src/components/ui/sidebar.tsx",
@@ -1331,12 +1122,8 @@
         "summary": "Ninguna función de este archivo genera artefactos."
       },
       "externalImports": [],
-      "imports": [
-        "src/lib/utils.ts"
-      ],
-      "importedBy": [
-        "src/components/ui/sidebar.tsx"
-      ]
+      "imports": ["src/lib/utils.ts"],
+      "importedBy": ["src/components/ui/sidebar.tsx"]
     },
     {
       "id": "src/components/ui/slider.tsx",
@@ -1349,13 +1136,8 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "react",
-        "@radix-ui/react-slider"
-      ],
-      "imports": [
-        "src/lib/utils.ts"
-      ],
+      "externalImports": ["react", "@radix-ui/react-slider"],
+      "imports": ["src/lib/utils.ts"],
       "importedBy": []
     },
     {
@@ -1374,9 +1156,7 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "sonner"
-      ],
+      "externalImports": ["sonner"],
       "imports": [],
       "importedBy": []
     },
@@ -1391,13 +1171,8 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "react",
-        "@radix-ui/react-switch"
-      ],
-      "imports": [
-        "src/lib/utils.ts"
-      ],
+      "externalImports": ["react", "@radix-ui/react-switch"],
+      "imports": ["src/lib/utils.ts"],
       "importedBy": []
     },
     {
@@ -1411,12 +1186,8 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "react"
-      ],
-      "imports": [
-        "src/lib/utils.ts"
-      ],
+      "externalImports": ["react"],
+      "imports": ["src/lib/utils.ts"],
       "importedBy": []
     },
     {
@@ -1430,13 +1201,8 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "react",
-        "@radix-ui/react-tabs"
-      ],
-      "imports": [
-        "src/lib/utils.ts"
-      ],
+      "externalImports": ["react", "@radix-ui/react-tabs"],
+      "imports": ["src/lib/utils.ts"],
       "importedBy": []
     },
     {
@@ -1450,12 +1216,8 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "react"
-      ],
-      "imports": [
-        "src/lib/utils.ts"
-      ],
+      "externalImports": ["react"],
+      "imports": ["src/lib/utils.ts"],
       "importedBy": []
     },
     {
@@ -1469,15 +1231,8 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "react",
-        "@radix-ui/react-toggle-group",
-        "class-variance-authority"
-      ],
-      "imports": [
-        "src/lib/utils.ts",
-        "src/components/ui/toggle.tsx"
-      ],
+      "externalImports": ["react", "@radix-ui/react-toggle-group", "class-variance-authority"],
+      "imports": ["src/lib/utils.ts", "src/components/ui/toggle.tsx"],
       "importedBy": []
     },
     {
@@ -1496,17 +1251,9 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "react",
-        "@radix-ui/react-toggle",
-        "class-variance-authority"
-      ],
-      "imports": [
-        "src/lib/utils.ts"
-      ],
-      "importedBy": [
-        "src/components/ui/toggle-group.tsx"
-      ]
+      "externalImports": ["react", "@radix-ui/react-toggle", "class-variance-authority"],
+      "imports": ["src/lib/utils.ts"],
+      "importedBy": ["src/components/ui/toggle-group.tsx"]
     },
     {
       "id": "src/components/ui/tooltip.tsx",
@@ -1519,16 +1266,9 @@
         "generates": false,
         "summary": "Ninguna función de este archivo genera artefactos."
       },
-      "externalImports": [
-        "react",
-        "@radix-ui/react-tooltip"
-      ],
-      "imports": [
-        "src/lib/utils.ts"
-      ],
-      "importedBy": [
-        "src/components/ui/sidebar.tsx"
-      ]
+      "externalImports": ["react", "@radix-ui/react-tooltip"],
+      "imports": ["src/lib/utils.ts"],
+      "importedBy": ["src/components/ui/sidebar.tsx"]
     },
     {
       "id": "src/hooks/use-mobile.tsx",
@@ -1546,13 +1286,9 @@
         "generates": false,
         "summary": "Ninguna función genera artefactos."
       },
-      "externalImports": [
-        "react"
-      ],
+      "externalImports": ["react"],
       "imports": [],
-      "importedBy": [
-        "src/components/ui/sidebar.tsx"
-      ]
+      "importedBy": ["src/components/ui/sidebar.tsx"]
     },
     {
       "id": "src/lib/error-capture.ts",
@@ -1580,9 +1316,7 @@
       },
       "externalImports": [],
       "imports": [],
-      "importedBy": [
-        "src/server.ts"
-      ]
+      "importedBy": ["src/server.ts"]
     },
     {
       "id": "src/lib/error-page.ts",
@@ -1602,10 +1336,7 @@
       },
       "externalImports": [],
       "imports": [],
-      "importedBy": [
-        "src/server.ts",
-        "src/start.ts"
-      ]
+      "importedBy": ["src/server.ts", "src/start.ts"]
     },
     {
       "id": "src/lib/firebase/auth-attacher.ts",
@@ -1623,15 +1354,9 @@
         "generates": false,
         "summary": "Ninguna función genera artefactos."
       },
-      "externalImports": [
-        "@tanstack/react-start"
-      ],
-      "imports": [
-        "src/lib/firebase/client.ts"
-      ],
-      "importedBy": [
-        "src/start.ts"
-      ]
+      "externalImports": ["@tanstack/react-start"],
+      "imports": ["src/lib/firebase/client.ts"],
+      "importedBy": ["src/start.ts"]
     },
     {
       "id": "src/lib/firebase/auth-middleware.ts",
@@ -1649,28 +1374,24 @@
         "generates": false,
         "summary": "Ninguna función genera artefactos."
       },
-      "externalImports": [
-        "@tanstack/react-start",
-        "@tanstack/react-start/server"
-      ],
-      "imports": [
-        "firebase-applet-config.json"
-      ],
-      "importedBy": [
-        "src/lib/racha/ai.functions.ts",
-        "src/lib/racha/billing.functions.ts"
-      ]
+      "externalImports": ["@tanstack/react-start", "@tanstack/react-start/server"],
+      "imports": ["firebase-applet-config.json"],
+      "importedBy": ["src/lib/racha/ai.functions.ts", "src/lib/racha/billing.functions.ts"]
     },
     {
       "id": "src/lib/firebase/client.ts",
       "label": "client.ts",
       "layer": "firebase",
       "lines": 139,
-      "role": "Inicializa Firebase App (con authDomain same-origin en Vercel/producción vía /__/auth/*), Firebase Auth y Firestore con caché IndexedDB.",
+      "role": "Inicializa Firebase App (authDomain por defecto de Firebase o VITE_FIREBASE_AUTH_DOMAIN), Firebase Auth (prewarm iframe) y Firestore con caché IndexedDB.",
       "functions": [
         {
           "name": "resolveFirebaseConfig()",
-          "desc": "Usa window.location.host como authDomain en despliegues custom/Vercel para evitar particionado third-party de cookies."
+          "desc": "Mantiene authDomain de firebase-applet-config.json (evita redirect_uri_mismatch) y permite override explícito con VITE_FIREBASE_AUTH_DOMAIN."
+        },
+        {
+          "name": "prewarmGoogleAuth()",
+          "desc": "Preinicializa gapi + /__/auth/iframe antes del clic para evitar auth/popup-blocked en Firefox desktop."
         },
         {
           "name": "handleFirestoreError(error, operationType, path)",
@@ -1693,14 +1414,8 @@
         "generates": true,
         "summary": "SÍ (caché IndexedDB): initializeFirestore con persistentLocalCache crea y mantiene almacenamiento local IndexedDB en el navegador."
       },
-      "externalImports": [
-        "firebase/app",
-        "firebase/auth",
-        "firebase/firestore"
-      ],
-      "imports": [
-        "firebase-applet-config.json"
-      ],
+      "externalImports": ["firebase/app", "firebase/auth", "firebase/firestore"],
+      "imports": ["firebase-applet-config.json"],
       "importedBy": [
         "src/components/racha/workspace.tsx",
         "src/lib/firebase/auth-attacher.ts",
@@ -1736,10 +1451,7 @@
         "generates": false,
         "summary": "Ninguna función genera artefactos en disco (devuelve respuestas JSON estructuradas al cliente)."
       },
-      "externalImports": [
-        "@tanstack/react-start",
-        "zod"
-      ],
+      "externalImports": ["@tanstack/react-start", "zod"],
       "imports": [
         "src/lib/firebase/auth-middleware.ts",
         "src/lib/racha/categories.ts",
@@ -1747,9 +1459,7 @@
         "src/lib/racha/opportunities.ts",
         "src/lib/racha/user-keys.ts"
       ],
-      "importedBy": [
-        "src/components/racha/workspace.tsx"
-      ]
+      "importedBy": ["src/components/racha/workspace.tsx"]
     },
     {
       "id": "src/lib/racha/billing.functions.ts",
@@ -1783,18 +1493,9 @@
         "generates": false,
         "summary": "Ninguna función genera artefactos (redirige a Stripe Checkout / Customer Portal)."
       },
-      "externalImports": [
-        "@tanstack/react-start",
-        "@tanstack/react-start/server",
-        "zod"
-      ],
-      "imports": [
-        "src/lib/firebase/auth-middleware.ts",
-        "src/lib/racha/billing.server.ts"
-      ],
-      "importedBy": [
-        "src/components/racha/workspace.tsx"
-      ]
+      "externalImports": ["@tanstack/react-start", "@tanstack/react-start/server", "zod"],
+      "imports": ["src/lib/firebase/auth-middleware.ts", "src/lib/racha/billing.server.ts"],
+      "importedBy": ["src/components/racha/workspace.tsx"]
     },
     {
       "id": "src/lib/racha/billing.server.ts",
@@ -1830,9 +1531,7 @@
       },
       "externalImports": [],
       "imports": [],
-      "importedBy": [
-        "src/lib/racha/billing.functions.ts"
-      ]
+      "importedBy": ["src/lib/racha/billing.functions.ts"]
     },
     {
       "id": "src/lib/racha/categories.test.ts",
@@ -1845,12 +1544,8 @@
         "generates": false,
         "summary": "Ninguna función genera artefactos."
       },
-      "externalImports": [
-        "vitest"
-      ],
-      "imports": [
-        "src/lib/racha/categories.ts"
-      ],
+      "externalImports": ["vitest"],
+      "imports": ["src/lib/racha/categories.ts"],
       "importedBy": []
     },
     {
@@ -1922,16 +1617,9 @@
         "generates": false,
         "summary": "Ninguna función genera artefactos."
       },
-      "externalImports": [
-        "@google/genai"
-      ],
-      "imports": [
-        "src/lib/racha/providers.ts",
-        "src/lib/racha/user-keys.ts"
-      ],
-      "importedBy": [
-        "src/lib/racha/ai.functions.ts"
-      ]
+      "externalImports": ["@google/genai"],
+      "imports": ["src/lib/racha/providers.ts", "src/lib/racha/user-keys.ts"],
+      "importedBy": ["src/lib/racha/ai.functions.ts"]
     },
     {
       "id": "src/lib/racha/offline-store.ts",
@@ -1985,15 +1673,9 @@
         "generates": true,
         "summary": "SÍ: compressAvatarToDataUrl() genera una imagen DataURL WebP 160x160; setCachedPredictions/Profile/enqueueSyncOp persisten JSON en localStorage; las funciones CRUD escriben documentos en Firestore."
       },
-      "externalImports": [
-        "firebase/firestore"
-      ],
-      "imports": [
-        "src/lib/firebase/client.ts"
-      ],
-      "importedBy": [
-        "src/components/racha/workspace.tsx"
-      ]
+      "externalImports": ["firebase/firestore"],
+      "imports": ["src/lib/firebase/client.ts"],
+      "importedBy": ["src/components/racha/workspace.tsx"]
     },
     {
       "id": "src/lib/racha/opportunities.test.ts",
@@ -2006,12 +1688,8 @@
         "generates": false,
         "summary": "Ninguna función genera artefactos."
       },
-      "externalImports": [
-        "vitest"
-      ],
-      "imports": [
-        "src/lib/racha/opportunities.ts"
-      ],
+      "externalImports": ["vitest"],
+      "imports": ["src/lib/racha/opportunities.ts"],
       "importedBy": []
     },
     {
@@ -2039,13 +1717,8 @@
         "summary": "Ninguna función genera artefactos."
       },
       "externalImports": [],
-      "imports": [
-        "src/lib/racha/categories.ts"
-      ],
-      "importedBy": [
-        "src/lib/racha/ai.functions.ts",
-        "src/lib/racha/opportunities.test.ts"
-      ]
+      "imports": ["src/lib/racha/categories.ts"],
+      "importedBy": ["src/lib/racha/ai.functions.ts", "src/lib/racha/opportunities.test.ts"]
     },
     {
       "id": "src/lib/racha/providers.ts",
@@ -2060,10 +1733,7 @@
       },
       "externalImports": [],
       "imports": [],
-      "importedBy": [
-        "src/components/racha/workspace.tsx",
-        "src/lib/racha/llm.server.ts"
-      ]
+      "importedBy": ["src/components/racha/workspace.tsx", "src/lib/racha/llm.server.ts"]
     },
     {
       "id": "src/lib/racha/statistics.test.ts",
@@ -2081,12 +1751,8 @@
         "generates": false,
         "summary": "Ninguna función genera artefactos."
       },
-      "externalImports": [
-        "vitest"
-      ],
-      "imports": [
-        "src/lib/racha/statistics.ts"
-      ],
+      "externalImports": ["vitest"],
+      "imports": ["src/lib/racha/statistics.ts"],
       "importedBy": []
     },
     {
@@ -2115,10 +1781,7 @@
       },
       "externalImports": [],
       "imports": [],
-      "importedBy": [
-        "src/components/racha/workspace.tsx",
-        "src/lib/racha/statistics.test.ts"
-      ]
+      "importedBy": ["src/components/racha/workspace.tsx", "src/lib/racha/statistics.test.ts"]
     },
     {
       "id": "src/lib/racha/user-keys.ts",
@@ -2140,9 +1803,7 @@
         "generates": false,
         "summary": "Solo lectura/escritura en localStorage del navegador."
       },
-      "externalImports": [
-        "zod"
-      ],
+      "externalImports": ["zod"],
       "imports": [],
       "importedBy": [
         "src/components/racha/workspace.tsx",
@@ -2166,10 +1827,7 @@
         "generates": false,
         "summary": "Ninguna función genera artefactos."
       },
-      "externalImports": [
-        "clsx",
-        "tailwind-merge"
-      ],
+      "externalImports": ["clsx", "tailwind-merge"],
       "imports": [],
       "importedBy": [
         "src/components/ui/accordion.tsx",
@@ -2239,10 +1897,7 @@
         "src/router.tsx",
         "src/start.ts"
       ],
-      "importedBy": [
-        "src/router.tsx",
-        "src/test/app-routing.test.tsx"
-      ]
+      "importedBy": ["src/router.tsx", "src/test/app-routing.test.tsx"]
     },
     {
       "id": "src/router.tsx",
@@ -2260,16 +1915,9 @@
         "generates": false,
         "summary": "Ninguna función genera artefactos."
       },
-      "externalImports": [
-        "@tanstack/react-query",
-        "@tanstack/react-router"
-      ],
-      "imports": [
-        "src/routeTree.gen.ts"
-      ],
-      "importedBy": [
-        "src/routeTree.gen.ts"
-      ]
+      "externalImports": ["@tanstack/react-query", "@tanstack/react-router"],
+      "imports": ["src/routeTree.gen.ts"],
+      "importedBy": ["src/routeTree.gen.ts"]
     },
     {
       "id": "src/routes/__root.tsx",
@@ -2315,9 +1963,7 @@
         "src/components/racha/auth-context.tsx",
         "src/styles.css"
       ],
-      "importedBy": [
-        "src/routeTree.gen.ts"
-      ]
+      "importedBy": ["src/routeTree.gen.ts"]
     },
     {
       "id": "src/routes/estadisticas.tsx",
@@ -2339,15 +1985,9 @@
         "generates": false,
         "summary": "Ninguna función genera artefactos."
       },
-      "externalImports": [
-        "@tanstack/react-router"
-      ],
-      "imports": [
-        "src/components/racha/workspace.tsx"
-      ],
-      "importedBy": [
-        "src/routeTree.gen.ts"
-      ]
+      "externalImports": ["@tanstack/react-router"],
+      "imports": ["src/components/racha/workspace.tsx"],
+      "importedBy": ["src/routeTree.gen.ts"]
     },
     {
       "id": "src/routes/explorar.tsx",
@@ -2369,15 +2009,9 @@
         "generates": false,
         "summary": "Ninguna función genera artefactos."
       },
-      "externalImports": [
-        "@tanstack/react-router"
-      ],
-      "imports": [
-        "src/components/racha/workspace.tsx"
-      ],
-      "importedBy": [
-        "src/routeTree.gen.ts"
-      ]
+      "externalImports": ["@tanstack/react-router"],
+      "imports": ["src/components/racha/workspace.tsx"],
+      "importedBy": ["src/routeTree.gen.ts"]
     },
     {
       "id": "src/routes/historial.tsx",
@@ -2399,15 +2033,9 @@
         "generates": false,
         "summary": "Ninguna función genera artefactos."
       },
-      "externalImports": [
-        "@tanstack/react-router"
-      ],
-      "imports": [
-        "src/components/racha/workspace.tsx"
-      ],
-      "importedBy": [
-        "src/routeTree.gen.ts"
-      ]
+      "externalImports": ["@tanstack/react-router"],
+      "imports": ["src/components/racha/workspace.tsx"],
+      "importedBy": ["src/routeTree.gen.ts"]
     },
     {
       "id": "src/routes/index.tsx",
@@ -2429,15 +2057,9 @@
         "generates": false,
         "summary": "Ninguna función genera artefactos."
       },
-      "externalImports": [
-        "@tanstack/react-router"
-      ],
-      "imports": [
-        "src/components/racha/workspace.tsx"
-      ],
-      "importedBy": [
-        "src/routeTree.gen.ts"
-      ]
+      "externalImports": ["@tanstack/react-router"],
+      "imports": ["src/components/racha/workspace.tsx"],
+      "importedBy": ["src/routeTree.gen.ts"]
     },
     {
       "id": "src/routes/perfil.tsx",
@@ -2459,15 +2081,9 @@
         "generates": false,
         "summary": "Ninguna función genera artefactos."
       },
-      "externalImports": [
-        "@tanstack/react-router"
-      ],
-      "imports": [
-        "src/components/racha/workspace.tsx"
-      ],
-      "importedBy": [
-        "src/routeTree.gen.ts"
-      ]
+      "externalImports": ["@tanstack/react-router"],
+      "imports": ["src/components/racha/workspace.tsx"],
+      "importedBy": ["src/routeTree.gen.ts"]
     },
     {
       "id": "src/server.ts",
@@ -2497,13 +2113,8 @@
         "generates": true,
         "summary": "SÍ (respuesta HTTP HTML): En fallos 500 genera la respuesta HTML usando renderErrorPage()."
       },
-      "externalImports": [
-        "@tanstack/react-start/server-entry"
-      ],
-      "imports": [
-        "src/lib/error-capture.ts",
-        "src/lib/error-page.ts"
-      ],
+      "externalImports": ["@tanstack/react-start/server-entry"],
+      "imports": ["src/lib/error-capture.ts", "src/lib/error-page.ts"],
       "importedBy": []
     },
     {
@@ -2530,16 +2141,9 @@
         "generates": false,
         "summary": "Ninguna función genera artefactos."
       },
-      "externalImports": [
-        "@tanstack/react-start"
-      ],
-      "imports": [
-        "src/lib/error-page.ts",
-        "src/lib/firebase/auth-attacher.ts"
-      ],
-      "importedBy": [
-        "src/routeTree.gen.ts"
-      ]
+      "externalImports": ["@tanstack/react-start"],
+      "imports": ["src/lib/error-page.ts", "src/lib/firebase/auth-attacher.ts"],
+      "importedBy": ["src/routeTree.gen.ts"]
     },
     {
       "id": "src/styles.css",
@@ -2552,14 +2156,9 @@
         "generates": false,
         "summary": "Ninguna función genera artefactos (Vite compila CSS en dist/)."
       },
-      "externalImports": [
-        "tailwindcss",
-        "tw-animate-css"
-      ],
+      "externalImports": ["tailwindcss", "tw-animate-css"],
       "imports": [],
-      "importedBy": [
-        "src/routes/__root.tsx"
-      ]
+      "importedBy": ["src/routes/__root.tsx"]
     },
     {
       "id": "src/test/app-routing.test.tsx",
@@ -2572,14 +2171,8 @@
         "generates": false,
         "summary": "Ninguna función genera artefactos."
       },
-      "externalImports": [
-        "@tanstack/react-query",
-        "@tanstack/react-router",
-        "vitest"
-      ],
-      "imports": [
-        "src/routeTree.gen.ts"
-      ],
+      "externalImports": ["@tanstack/react-query", "@tanstack/react-router", "vitest"],
+      "imports": ["src/routeTree.gen.ts"],
       "importedBy": []
     },
     {
@@ -2613,9 +2206,7 @@
         "generates": false,
         "summary": "Ninguna función genera artefactos."
       },
-      "externalImports": [
-        "@testing-library/jest-dom/vitest"
-      ],
+      "externalImports": ["@testing-library/jest-dom/vitest"],
       "imports": [],
       "importedBy": []
     },
@@ -2658,17 +2249,14 @@
       "functions": [
         {
           "name": "defineConfig(...)",
-          "desc": "Configura servidor, TanStack Start y plugin VitePWA con runtimeCaching NetworkFirst/CacheFirst."
+          "desc": "Configura servidor, TanStack Start y plugin VitePWA excluyendo /__/auth/* del Service Worker."
         }
       ],
       "artifacts": {
         "generates": true,
         "summary": "SÍ (artefactos de build/PWA): Vite y VitePWA generan dist/, manifest.webmanifest, sw.js / dev-dist/ y bundles cliente/SSR."
       },
-      "externalImports": [
-        "@lovable.dev/vite-tanstack-config",
-        "vite-plugin-pwa"
-      ],
+      "externalImports": ["@lovable.dev/vite-tanstack-config", "vite-plugin-pwa"],
       "imports": [],
       "importedBy": []
     },
@@ -2683,11 +2271,7 @@
         "generates": false,
         "summary": "Ninguna función genera artefactos."
       },
-      "externalImports": [
-        "vitest/config",
-        "@vitejs/plugin-react",
-        "node:path"
-      ],
+      "externalImports": ["vitest/config", "@vitejs/plugin-react", "node:path"],
       "imports": [],
       "importedBy": []
     }

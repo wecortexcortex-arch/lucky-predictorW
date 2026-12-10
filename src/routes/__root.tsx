@@ -11,7 +11,7 @@ import {
 import { useEffect, useState, type ReactNode } from "react";
 import { onAuthStateChanged, type User } from "firebase/auth";
 
-import { auth, consumeGoogleRedirectResult } from "@/lib/firebase/client";
+import { auth, consumeGoogleRedirectResult, prewarmGoogleAuth } from "@/lib/firebase/client";
 import { AuthContext } from "@/components/racha/auth-context";
 
 import appCss from "../styles.css?url";
@@ -134,8 +134,9 @@ function RootComponent() {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    void consumeGoogleRedirectResult().catch(() => {
-      // Redirect errors are surfaced if user retries inside AuthDialog
+    prewarmGoogleAuth();
+    void consumeGoogleRedirectResult().catch((err) => {
+      console.error("[Racha Auth redirect]", err);
     });
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
       setUser(firebaseUser);

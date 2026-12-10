@@ -42,7 +42,13 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { signInWithGoogle, signInWithGoogleRedirect, signOutFirebase } from "@/lib/firebase/client";
+import {
+  prewarmGoogleAuth,
+  resolvedAuthDomain,
+  signInWithGoogle,
+  signInWithGoogleRedirect,
+  signOutFirebase,
+} from "@/lib/firebase/client";
 import {
   analyzePrediction,
   getLlmProvidersStatus,
@@ -3081,6 +3087,12 @@ function AuthDialog({
   }, []);
 
   useEffect(() => {
+    if (open) {
+      prewarmGoogleAuth();
+    }
+  }, [open]);
+
+  useEffect(() => {
     if (user) {
       setPopupBlocked(false);
       setError("");
@@ -3093,14 +3105,17 @@ function AuthDialog({
       setError("Necesitas conexión la primera vez para iniciar sesión con Google.");
       return;
     }
+    // Launch popup immediately inside click call stack before scheduling React state transitions.
+    const popupPromise = signInWithGoogle();
     setError("");
     setPopupBlocked(false);
     setBusy(true);
     try {
-      await signInWithGoogle();
+      await popupPromise;
       onOpenChange(false);
     } catch (err) {
       const code = (err as { code?: string })?.code ?? "";
+      console.error("[Racha Auth popup]", { code, authDomain: resolvedAuthDomain }, err);
       if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") {
         setError("Se cerró la ventana de Google antes de completar el acceso.");
       } else if (
@@ -3136,6 +3151,7 @@ function AuthDialog({
       await signInWithGoogleRedirect();
     } catch (err) {
       const code = (err as { code?: string })?.code ?? "";
+      console.error("[Racha Auth redirect]", { code, authDomain: resolvedAuthDomain }, err);
       if (code === "auth/unauthorized-domain") {
         setError(
           `Este dominio (${typeof window !== "undefined" ? window.location.hostname : ""}) no está autorizado en Firebase Authentication.`,

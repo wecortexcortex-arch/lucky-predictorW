@@ -63,10 +63,12 @@ export default defineConfig({
       },
       workbox: {
         navigateFallback: null,
+        navigateFallbackDenylist: [/^\/__/],
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff,woff2,webmanifest}"],
         runtimeCaching: [
           {
-            urlPattern: ({ request }) => request.mode === "navigate",
+            urlPattern: ({ request, url }) =>
+              request.mode === "navigate" && !url.pathname.startsWith("/__/"),
             handler: "NetworkFirst",
             options: {
               cacheName: "racha-pages-cache",

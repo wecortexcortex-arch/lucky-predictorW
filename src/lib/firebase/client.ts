@@ -47,17 +47,20 @@ export interface FirestoreErrorInfo {
 
 function resolveFirebaseConfig() {
   if (typeof window === "undefined") return firebaseConfig;
-  const host = window.location.hostname;
-  const isLocal = host === "localhost" || host === "127.0.0.1";
-  const isAiStudio = host.endsWith(".run.app");
-  const isFirebaseHost = host.endsWith(".firebaseapp.com") || host.endsWith(".web.app");
-  if (!isLocal && !isAiStudio && !isFirebaseHost && host) {
-    return { ...firebaseConfig, authDomain: window.location.host };
+  // Managed AI Studio projects pre-authorize `<projectId>.firebaseapp.com/__/auth/handler`
+  // and restrict editing Cloud OAuth redirect URIs (`oauthconfig.editor`). Only override
+  // `authDomain` when explicitly requested via VITE_FIREBASE_AUTH_DOMAIN on a custom project.
+  const overrideDomain = (
+    import.meta.env["VITE_FIREBASE_AUTH_DOMAIN"] as string | undefined
+  )?.trim();
+  if (overrideDomain) {
+    return { ...firebaseConfig, authDomain: overrideDomain };
   }
   return firebaseConfig;
 }
 
 const resolvedConfig = resolveFirebaseConfig();
+export const resolvedAuthDomain: string = resolvedConfig.authDomain;
 const app: FirebaseApp = getApps().length ? getApp() : initializeApp(resolvedConfig);
 
 let firestoreInstance: Firestore;
@@ -121,6 +124,18 @@ async function testConnection() {
 }
 
 void testConnection();
+
+// Pre-initializes Firebase Auth's gapi + /__/auth/iframe resolver before user click so desktop
+// browsers (notably Firefox) do not expire transient user activation waiting on network loads.
+export function prewarmGoogleAuth() {
+  if (typeof window === "undefined") return;
+  const internalAuth = auth as unknown as {
+    _popupRedirectResolver?: { _initialize?: (authInstance: Auth) => Promise<unknown> };
+  };
+  void internalAuth._popupRedirectResolver?._initialize?.(auth)?.catch(() => {
+    // Ignore prewarm failures; signInWithGoogle retries normally on click.
+  });
+}
 
 export async function signInWithGoogle() {
   return signInWithPopup(auth, googleProvider);
